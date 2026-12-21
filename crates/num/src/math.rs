@@ -55,7 +55,14 @@ impl num {
 
   #[inline]
   pub fn powi(self, n: i32) -> Self {
-    if n==1 {self} else { self.map(|x| x.powi(n)) }
+    match n {
+    0 => Self::ONE,
+    1 => self,
+    2 => self*self,
+    -1 => self.recip(),
+    -2 => (self*self).recip(),
+    _ => self.map(|x| x.powi(n))
+    }
   }
 
   #[inline]
