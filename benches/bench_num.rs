@@ -1,4 +1,11 @@
-use the_gloaming::fixed::num;
+#![allow(unused)]
+#![allow(dead_code)]
+#![allow(non_camel_case_types)]
+
+#[path = "../src/fixed/mod.rs"]
+mod fixed;
+
+use crate::fixed::num;
 use std::hint::black_box;
 use std::time::Instant;
 

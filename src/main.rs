@@ -2,7 +2,8 @@
 #![allow(dead_code)]
 #![allow(non_camel_case_types)]
 
-use the_gloaming::fixed::*;
+pub mod fixed;
+use crate::fixed::*;
 
 fn main() {
   println!(".");
