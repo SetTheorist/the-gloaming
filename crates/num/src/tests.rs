@@ -16,6 +16,10 @@ fn samples() -> impl Iterator<Item = num> {
   })
 }
 
+fn assert_close(x:num, expected:f64) {
+  let tolerance = 1.0 / (S as f64) + expected.abs() * 1e-14;
+  assert!((x.to_f64() - expected).abs() <= tolerance, "{x} is not {expected}");
+}
 
 #[test]
 fn test_display() {
@@ -352,20 +356,137 @@ fn test_mixed_operands() {
   assert_eq!(2.0 % x, fx("0.5"));
   assert_eq!(x * f64::INFINITY, num::MAX);
   assert_eq!(x + f64::NAN, x);
-
   let mut y = x;
-  y += 1;
-  y -= 0.5;
-  y *= 3;
-  y /= 4;
-  y %= 1;
-  y += x;
+  y += 1; y -= 0.5; y *= 3;
+  y /= 4; y %= 1; y += x;
   y -= num::ONE;
-  y *= x;
-  y /= x;
-  y %= x;
+  y *= x; y /= x; y %= x;
   assert_eq!(y, fx("1"));
 }
 
+#[test]
+fn test_roots() {
+  assert_eq!(num::from(144).sqrt(), num::from(12));
+  assert_eq!(fx("2.25").sqrt(), fx("1.5"));
+  assert_eq!(fx("0.0625").sqrt(), fx("0.25"));
+  assert_eq!(num::from(2).sqrt(), fx("1.414213:3")); // 1.41421356...
+  assert_eq!(num::from(-4).sqrt(), num::ZERO);
+  assert_eq!(num::EPSILON.sqrt(), num::from_raw(2449)); // sqrt(6e6) = 2449.49
+  assert_eq!(num::from(27).cbrt(), num::from(3));
+  assert_eq!(num::from(-27).cbrt(), num::from(-3));
+  assert_eq!(fx("0.001").cbrt(), fx("0.1"));
+  assert_eq!(fx("-0.125").cbrt(), fx("-0.5"));
+  assert_eq!(num::ZERO.cbrt(), num::ZERO);
+  assert_eq!(num::EPSILON.cbrt(), num::from_raw(33019)); // cbrt(3.6e13) = 33019.27
+  assert_eq!(num::from(3).hypot(num::from(-4)), num::from(5));
+  assert_eq!(num::MAX.hypot(num::ZERO), num::MAX);
+  assert_eq!(num::MAX.hypot(num::MIN), num::MAX);
+  let big = num::from(1_000_000_000);
+  assert_eq!((big * 3).hypot(big * 4), big * 5);
+  // correct rounding: the result is the closest value to the exact root
+  for (x, y) in samples().zip(samples().skip(1)) {
+    for (x, y) in [(x, y), (x, num::from_raw(y.raw() >> 12)), (x.ldexp(-11), y.ldexp(-11))] {
+      let r = x.hypot(y).raw() as u128;
+      let n = (x.raw() as i128).pow(2) as u128 + (y.raw() as i128).pow(2) as u128;
+      let saturated = r == i64::MAX as u128 && n > r * r;
+      assert!(saturated || (n == 0 && r == 0) || (r * r - r < n && n <= r * r + r), "hypot {x} {y}");
+    }
+  }
+  for x in samples().chain([num::MAX, num::MIN]) {
+    let r = x.abs().sqrt().raw() as i128;
+    let n = x.abs().raw() as i128 * S as i128;
+    assert!((r == 0 || (2 * r - 1).pow(2) <= 4 * n) && 4 * n < (2 * r + 1).pow(2), "sqrt {x}");
+    let r = x.cbrt().raw() as i128;
+    let n = x.raw() as i128 * S as i128 * S as i128;
+    assert!((2 * r - 1).pow(3) <= 8 * n && 8 * n < (2 * r + 1).pow(3), "cbrt {x}");
+  }
+}
 
+#[test]
+fn test_powers() {
+  assert_eq!(num::from(3).powi(25), fx("847288609443"));
+  assert_eq!(num::from(-2).powi(11), num::from(-2048));
+  assert_eq!(fx("1.5").powi(2), fx("2.25"));
+  assert_eq!(num::from(2).powi(-2), fx("0.25"));
+  assert_eq!(ratio(1, 3).powi(0), num::ONE);
+  assert_eq!(num::MAX.powi(1), num::MAX);
+  assert_eq!(num::from(10).powi(13), num::MAX);
+  assert_eq!(num::from(-10).powi(13), num::MIN);
+  assert_eq!(num::ZERO.powi(-1), num::MAX);
+  assert_close(fx("1.1").powi(50), 1.1f64.powi(50));
+  assert_eq!(num::from(2).powf(fx("0.5")), num::from(2).sqrt());
+  assert_eq!(num::from(8).powf(ratio(1, 3)), num::from(2));
+  assert_eq!(num::from(4).powf(fx("-1.5")), fx("0.125"));
+  assert_eq!(num::from(-8).powf(num::from(3)), num::from(-512));
+  assert_eq!(num::from(-8).powf(fx("0.5")), num::ZERO);
+  assert_eq!(num::from(10).powf(num::from(100)), num::MAX);
+}
+
+#[test]
+fn test_exponentials() {
+  assert_eq!(num::ZERO.exp(), num::ONE);
+  assert_eq!(num::ONE.exp(), fx("2.718281⅚")); // 2.7182818284...
+  assert_eq!(num::from(100).exp(), num::MAX);
+  assert_eq!(num::from(-100).exp(), num::ZERO);
+  assert_eq!(num::ONE.ln(), num::ZERO);
+  assert_eq!(num::from(2).ln(), fx("0.693147:1")); // 0.69314718...
+  assert_eq!(num::ZERO.ln(), num::MIN);
+  assert_eq!(num::from(-1).ln(), num::ZERO);
+  assert_close(num::MAX.ln(), (i64::MAX as f64 / S as f64).ln());
+  assert_eq!(num::ZERO.tanh(), num::ZERO);
+  assert_eq!(num::from(20).tanh(), num::ONE);
+  assert_eq!(num::from(-20).tanh(), -num::ONE);
+  assert_eq!(num::ONE.atanh(), num::MAX);
+  assert_eq!((-num::ONE).atanh(), num::MIN);
+  assert_eq!(num::from(2).atanh(), num::ZERO);
+  for x in samples().map(|x| x % 20) {
+    let f = x.to_f64();
+    assert_close(x.exp(), f.exp());
+    assert_close(x.abs().ln(), if x == 0 { num::MIN.to_f64() } else { f.abs().ln() });
+    assert_close(x.tanh(), f.tanh());
+    assert_close(x.frac().atanh(), x.frac().to_f64().atanh());
+  }
+}
+
+#[test]
+fn test_error_functions() {
+  // reference values to 16 digits
+  let erf = [
+    ("0", 0.0),
+    ("0.000001", 1.128379167094293e-6),
+    ("0.1", 0.1124629160182849),
+    ("0.5", 0.5204998778130465),
+    ("1", 0.8427007929497149),
+    ("1.5", 0.9661051464753108),
+    ("2", 0.9953222650189527),
+    ("3", 0.9999779095030014),
+    ("4", 0.9999999845827421),
+    ("5", 0.9999999999984626),
+    ("10", 1.0),
+  ];
+  for (x, expected) in erf {
+    let x = fx(x);
+    assert_eq!(x.erf(), num::from_f64(expected), "erf {x}");
+    assert_eq!((-x).erf(), num::from_f64(-expected), "erf -{x}");
+    assert_eq!(x.erfc(), num::from_f64(1.0 - expected), "erfc {x}");
+    assert_eq!((-x).erfc(), num::from_f64(1.0 + expected), "erfc -{x}");
+  }
+  assert_eq!(num::MAX.erf(), num::ONE);
+  assert_eq!(num::MIN.erfc(), num::from(2));
+
+  assert_eq!(num::ZERO.inverf(), num::ZERO);
+  assert_eq!(fx("0.5").inverf(), num::from_f64(0.4769362762044699));
+  assert_eq!(fx("-0.9").inverf(), num::from_f64(-1.163087153676674));
+  assert_eq!(fx("0.999").inverf(), num::from_f64(2.326753765513525));
+  assert_eq!(num::ONE.inverf(), num::MAX);
+  assert_eq!((-num::ONE).inverf(), num::MIN);
+  assert_eq!(fx("1.5").inverf(), num::ZERO);
+  // inverf inverts erf, up to the resolution of its argument
+  for y in samples().map(|x| x.frac()).chain([num::ONE - num::EPSILON]) {
+    let x = y.inverf();
+    let slope = std::f64::consts::FRAC_2_SQRT_PI * (-x.to_f64().powi(2)).exp();
+    let error = (x.erf() - y).to_f64().abs();
+    assert!(error <= (1.0 + slope / 2.0) / S as f64, "inverf {y} = {x}, erf = {}", x.erf());
+  }
+}
 
