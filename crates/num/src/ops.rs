@@ -43,19 +43,19 @@ impl Sub for num {
 impl Mul for num {
   type Output = num;
   #[inline] fn mul(self, rhs:num) -> num {
-    todo!()
+    num::mul_raw(self.0, rhs.0)
   }
 }
 impl Div for num {
   type Output = num;
   #[inline] fn div(self, rhs:num) -> num {
-    todo!()
+    num::div_raw(self.0, rhs.0)
   }
 }
 impl Rem for num {
   type Output = num;
   #[inline] fn rem(self, rhs:num) -> num {
-    todo!()
+    num(self.0.checked_rem(rhs.0).unwrap_or(0))
   }
 }
 
@@ -124,6 +124,4 @@ derived_ops!{
   Div div, DivAssign div_assign: i32, f64;
   Rem rem, RemAssign rem_assign: i32, f64;
 }
-
-
 
