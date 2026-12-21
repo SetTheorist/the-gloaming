@@ -3,12 +3,5 @@
 version = 4
 
 [[package]]
-name = "num"
+name = "the-gloaming"
 version = "0.1.0"
-
-[[package]]
-name = "sim"
-version = "0.1.0"
-dependencies = [
- "num",
-]

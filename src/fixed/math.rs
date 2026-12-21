@@ -1,4 +1,4 @@
-use crate::num;
+use super::*;
 
 impl num {
   // TODO: nth_root(n:i32)

@@ -1,7 +1,0 @@
-[package]
-name = "sim"
-version.workspace = true
-edition.workspace = true
-
-[dependencies]
-num.workspace = true

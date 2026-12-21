@@ -1,5 +1,5 @@
 
-use ::num::*;
+use the_gloaming::fixed::*;
 
 
 fn main() {

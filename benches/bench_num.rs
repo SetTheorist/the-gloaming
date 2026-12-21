@@ -1,4 +1,4 @@
-use ::num::num;
+use the_gloaming::fixed::num;
 use std::hint::black_box;
 use std::time::Instant;
 

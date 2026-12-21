@@ -1,7 +1,3 @@
-#![allow(unused)]
-#![allow(dead_code)]
-#![allow(non_camel_case_types)]
-
 mod fmt;
 mod math;
 mod ops;
@@ -10,7 +6,7 @@ mod tests;
 
 pub use fmt::ParseNumError;
 
-/// A saturating 64-bit fixed-point number (epsilon = 1/6_000_000)
+/// A 64-bit saturating fixed-point number (epsilon = 1/6_000_000)
 #[derive(Clone,Copy,PartialEq,Eq,PartialOrd,Ord,Hash,Default)]
 #[repr(transparent)]
 pub struct num(i64);

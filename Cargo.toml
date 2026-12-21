@@ -1,15 +1,16 @@
-[workspace]
-resolver = "3"
-members = ["crates/*"]
+[package]
+name = "the-gloaming"
+description = "A 64-bit saturating fixed-point number with a resolution of 1/6_000_000"
+version = "0.1.0"
+edition = "2024"
 
 [profile.release]
 lto = "thin" # or lto = true
 codegen-units = 1
 
-[workspace.package]
-version = "0.1.0"
-edition = "2024"
+[dependencies]
 
-[workspace.dependencies]
-num = { path = "crates/num" }
-sim = { path = "crates/sim" }
+[[bench]]
+name = "bench_num"
+harness = false
+
