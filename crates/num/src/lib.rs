@@ -30,7 +30,7 @@ impl num {
   #[inline]
   pub const fn raw(self) -> i64 { self.0 }
   #[inline]
-  pub const fn from_i32(n:i32) -> Self { num(i as i64 * Self::Scale) }
+  pub const fn from_i32(n:i32) -> Self { num(n as i64 * Self::SCALE) }
   #[inline]
   pub const fn to_i32(self) -> i32 {
     let n = self.0 / Self::SCALE;
@@ -64,7 +64,7 @@ impl num {
   }
   #[inline]
   pub const fn copysign(self, sign:Self) -> Self {
-    if (self.0<0)==(sign.0<0) {self} self {num(self.0.saturating_neg())}
+    if (self.0<0)==(sign.0<0) {self} else {num(self.0.saturating_neg())}
   }
   // positive difference: max(0,self-rhs)
   #[inline]
@@ -90,10 +90,13 @@ impl num {
   #[inline]
   pub const fn ceil(self) -> Self {
     let r = self.0.rem_euclid(Self::SCALE);
-    if r==0 {self} else 
+    if r==0 {self} else {num(self.0.saturating_add(Self::SCALE - r))}
   }
   #[inline]
   pub const fn round(self) -> Self {
+    let r = self.0 % Self::SCALE;
+    let step = if r.abs()>=Self::SCALE/2 {Self::SCALE*r.signum()} else {0};
+    num((self.0 - r).saturating_add(step))
   }
 }
 

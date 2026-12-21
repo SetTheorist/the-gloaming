@@ -1,3 +1,8 @@
+
+use ::num::*;
+
 fn main() {
-    println!("2 + 2 = {}", num::add(2, 2));
+  let x = num::from_f64(2.3);
+  println!("{} {:?}", x, x);
+  println!("{} {:?}", x+x, x+x);
 }
