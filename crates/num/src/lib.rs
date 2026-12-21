@@ -135,7 +135,7 @@ impl num {
       let s = if exp<64 {exp} else {64};
       m << s
     } else {
-      let s = if exp>-65 {-exp} else {64};
+      let s = if exp>-65 {-exp} else {65};
       (m + (1<<(s-1))) >> s
     };
     Self::from_sign_mag(self.0<0, m)

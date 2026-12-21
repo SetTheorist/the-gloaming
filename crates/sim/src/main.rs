@@ -8,4 +8,8 @@ fn main() {
   let z = x * b;
   let w = (x+x) * b;
   println!("{} {} {} {}", x, x+x, z, w);
+  let s = "31.31⅓";
+  println!("{} = {} | *3 = {}", s, s.parse::<num>().unwrap(), s.parse::<num>().unwrap()*3);
+  let s = "31.31:1/3";
+  println!("{} = {}", s, s.parse::<num>().unwrap());
 }
