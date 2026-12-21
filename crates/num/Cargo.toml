@@ -1,0 +1,11 @@
+[package]
+name = "num"
+description = "A 64-bit saturating fixed-point number with a resolution of 1/6_000_000"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+
+[[bench]]
+name = "bench"
+harness = false
