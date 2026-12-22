@@ -9,9 +9,28 @@ default-run = "the-gloaming"
 lto = "thin" # or lto = true
 codegen-units = 1
 
-[dependencies]
-
 [[bench]]
 name = "bench_num"
 harness = false
+
+[dependencies]
+bitflags = "*"
+crossterm = "*"
+#eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+flexi_logger = "0.32"
+log = "0.4"
+#slotmap = { version = "1" }
+#slotmap = { version = "1", features = ["serde"] }
+
+#bincode = "1.3"
+#include_dir = "0.7"
+#png = "0.18"
+#postcard = { version = "1.1.3", features = ["use-std"], optional = true }
+#postcard = { version = "1", features = ["alloc"] }
+#rayon = "1.12.0"
+#ron = "0.12"
+#serde = { version = "1", features = ["derive"] }
+#smallvec = { version = "1", features = ["serde"] }
+
+
 
