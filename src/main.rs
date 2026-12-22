@@ -4,6 +4,7 @@
 
 pub mod fixed;
 pub mod fov;
+pub mod geom;
 pub mod main_terminal;
 pub mod map;
 pub mod tincture;
