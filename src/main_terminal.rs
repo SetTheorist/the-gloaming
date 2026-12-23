@@ -32,7 +32,7 @@ fn ansi_out(buff: &mut String, g: &Glyph, x:i32, y:i32) {
   // pos
   let _ = write!(buff, "\x1b[{};{}H", y + 1, x + 1);
   // color
-  let ((r, gr, b), (br, bg, bb)) = (g.fg.to_rgb8(), g.bg.to_rgb8());
+  let ((r, gr, b), (br, bg, bb)) = (g.fg.to_rgb8(), Rgb::BLACK.to_rgb8());
   let _ = write!(buff, "\x1b[38;2;{r};{gr};{b};48;2;{br};{bg};{bb}m");
   buff.push_str("\x1b[24;59m");
   // glyph
@@ -42,23 +42,23 @@ fn ansi_out(buff: &mut String, g: &Glyph, x:i32, y:i32) {
 const X:usize = 160;
 const Y:usize = 55;
 
-fn put_str(x:i32, y:i32, s:&str, fg:Rgb, bg:Rgb, dirty:&mut[bool], screen:&mut[Glyph]) {
+fn put_str(x:i32, y:i32, s:&str, fg:Rgb, dirty:&mut[bool], screen:&mut[Glyph]) {
   if y<0 || y>=Y as i32 {return;}
   for (i,ch) in s.chars().enumerate() {
     let xi = x + i as i32;
     if xi<0 || xi>=X as i32 {continue;}
     let n = y*(X as i32) + x + (i as i32);
     dirty[n as usize] = true;
-    screen[n as usize] = Glyph{ch,fg,bg};
+    screen[n as usize] = Glyph{ch,fg};
   }
 }
 
-fn put_char(x:i32, y:i32, ch:char, fg:Rgb, bg:Rgb, dirty:&mut[bool], screen:&mut[Glyph]) {
+fn put_char(x:i32, y:i32, ch:char, fg:Rgb, dirty:&mut[bool], screen:&mut[Glyph]) {
   if y<0 || y>=Y as i32 {return;}
   if x<0 || x>=X as i32 {return;}
   let n = y*(X as i32) + x;
   dirty[n as usize] = true;
-  screen[n as usize] = Glyph{ch,fg,bg};
+  screen[n as usize] = Glyph{ch,fg};
 }
 
 fn output(dirty:&mut[bool], screen:&mut[Glyph], width:usize) -> String {
@@ -76,6 +76,7 @@ fn output(dirty:&mut[bool], screen:&mut[Glyph], width:usize) -> String {
 
 
 pub fn main() -> io::Result<()> {
+  //let args: Vec<String> = std::env::args().skip(1).collect();
   println!("Supported: {:?}", terminal::supports_keyboard_enhancement()?);
 
   let _terminal = Terminal::enter()?;
@@ -83,7 +84,7 @@ pub fn main() -> io::Result<()> {
   let clock = Instant::now();
 
   let mut dirty = vec![true;X*Y];
-  let mut screen = vec![Glyph{ch:' ',fg:Rgb::WHITE,bg:Rgb::BLACK};X*Y];
+  let mut screen = vec![Glyph{ch:' ',fg:Rgb::WHITE};X*Y];
   let mut frames = 0;
   let mut last_pressed = ' ';
   let mut last_event : Option<Event> = None;
@@ -92,10 +93,10 @@ pub fn main() -> io::Result<()> {
   let red = Rgb::contrast_guard(Rgb::RED, Rgb::BLACK, 0.3);
   let green = Rgb::contrast_guard(Rgb::GREEN, Rgb::BLACK, 0.3);
 
-  for y in 0..Y { put_str(X as i32-10, y as i32, &format!("{:3}", y), green, Rgb::BLACK,&mut dirty,&mut screen); }
-  for x in (0..X).step_by(100) { put_str(x as i32, 28, &format!("{:01}", (x/100)%10), Rgb::new(1.0,1.0,0.3), Rgb::BLACK,&mut dirty,&mut screen); }
-  for x in (0..X).step_by(10) { put_str(x as i32, 29, &format!("{:01}", (x/10)%10), Rgb::new(1.0,1.0,0.4), Rgb::BLACK,&mut dirty,&mut screen); }
-  for x in 0..X { put_str(x as i32, 30, &format!("{:01}", x%10), Rgb::new(1.0,1.0,0.5), Rgb::BLACK,&mut dirty,&mut screen); }
+  for y in 0..Y { put_str(X as i32-10, y as i32, &format!("{:3}", y), green, &mut dirty, &mut screen); }
+  for x in (0..X).step_by(100) { put_str(x as i32, 28, &format!("{:01}", (x/100)%10), Rgb::new(1.0,1.0,0.3), &mut dirty, &mut screen); }
+  for x in (0..X).step_by(10) { put_str(x as i32, 29, &format!("{:01}", (x/10)%10), Rgb::new(1.0,1.0,0.4), &mut dirty, &mut screen); }
+  for x in 0..X { put_str(x as i32, 30, &format!("{:01}", x%10), Rgb::new(1.0,1.0,0.5), &mut dirty, &mut screen); }
 
   for (i,s) in [
     "| Wall | `#` | `░ ▒ ▓ █` |",
@@ -127,7 +128,7 @@ pub fn main() -> io::Result<()> {
     "| Scroll | `~` | `∞` |",
     "| Book | `\"` | `¤ ⌑` |",
   ].into_iter().enumerate() {
-    put_str(3,5+i as i32,s,Rgb::new(0.5,1.0,1.0),Rgb::BLACK,&mut dirty, &mut screen);
+    put_str(3,5+i as i32,s,Rgb::new(0.5,1.0,1.0), &mut dirty, &mut screen);
   }
 
   loop {
@@ -135,9 +136,9 @@ pub fn main() -> io::Result<()> {
     let t = clock.elapsed().as_secs_f32();
     let width = terminal::size().ok().map(|(w, _)| w as usize).filter(|&w| w > 0).unwrap_or(usize::MAX);
 
-    put_str(1,Y as i32 -1,&format!("width:{} [{}]          ", width, last_pressed),blue,Rgb::BLACK,&mut dirty,&mut screen);
-    put_str(1,1,&format!("elapsed:{:.02}s  (fps={:.01})          ", t, frames as f32/t),Rgb::WHITE,Rgb::BLACK,&mut dirty,&mut screen);
-    put_str(1,2,&format!("event:{:?}                    ", last_event),red,Rgb::BLACK,&mut dirty,&mut screen);
+    put_str(1,Y as i32 -1,&format!("width:{} [{}]          ", width, last_pressed), blue, &mut dirty, &mut screen);
+    put_str(1,1,&format!("elapsed:{:.02}s  (fps={:.01})          ", t, frames as f32/t), Rgb::WHITE, &mut dirty, &mut screen);
+    put_str(1,2,&format!("event:{:?}                    ", last_event), red, &mut dirty, &mut screen);
     let buff = output(&mut dirty, &mut screen, width);
     let _ = out.write_all(buff.as_bytes());
     let _ = out.flush()?;

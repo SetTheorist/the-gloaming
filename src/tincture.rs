@@ -3,7 +3,6 @@
 pub struct Glyph {
   pub ch: char,
   pub fg: Rgb,
-  pub bg: Rgb,
 }
 
 
@@ -89,3 +88,9 @@ impl Rgb {
     t * t * (3.0 - 2.0 * t)
   }
 }
+
+pub trait Painter {
+  fn color_at(&self, idx:usize, width:usize) -> Rgb;
+  fn color(&self, s:&str) -> Vec<Glyph>;
+}
+

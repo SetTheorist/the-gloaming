@@ -12,6 +12,7 @@ pub enum Key {
 bitflags! {
   // Attributes can be applied to flags types
   #[repr(transparent)]
+  #[derive(Clone,Copy,Eq,PartialEq,Debug,Hash)]
   pub struct KeyModifiers: u8 {
     const SHIFT   = 0b0000_0001;
     const CONTROL = 0b0000_0010;
@@ -28,6 +29,7 @@ bitflags! {
   // only available if `KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES` has been enabled with `PushKeyboardEnhancementFlags`.
   //#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
   #[repr(transparent)]
+  #[derive(Clone,Copy,Eq,PartialEq,Debug,Hash)]
   pub struct KeyState: u8 {
     // The key event origins from the keypad.
     const KEYPAD = 0b0000_0001;

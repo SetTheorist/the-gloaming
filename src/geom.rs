@@ -1,108 +1,107 @@
 
 use crate::fixed::*;
+use crate::nint;
 
 ////////////////////////////////////////////////////////////////////////////////
 
 #[derive(Copy,Clone,Eq,PartialEq,Ord,PartialOrd,Debug,Default,Hash)]
-pub struct Rect { l: i32, t: i32, w: i32, h: i32 }
+pub struct Rect { tl:Pti, br:Pti }
 
 impl std::fmt::Display for Rect {
   fn fmt(&self, f:&mut std::fmt::Formatter) -> std::fmt::Result {
-    write!(f, "[{}:{},{}:{}]", self.l, self.w, self.t, self.h)
+    write!(f, "[{}:{}]", self.tl, self.br)
   }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 
-#[derive(Copy,Clone,Eq,PartialEq,Ord,PartialOrd,Debug,Default,Hash)]
-pub struct Rectf { l: num, t: num, w: num, h: num }
+pub struct Rectf { tl:Ptf, br:Ptf }
 
 impl std::fmt::Display for Rectf {
   fn fmt(&self, f:&mut std::fmt::Formatter) -> std::fmt::Result {
-    write!(f, "[{}:{},{}:{}]", self.l, self.w, self.t, self.h)
+    write!(f, "[{}:{}]", self.tl, self.br)
   }
-}
-
-
-////////////////////////////////////////////////////////////////////////////////
-
-#[derive(Copy,Clone,Eq,PartialEq,Ord,PartialOrd,Debug,Default,Hash)]
-pub struct Point { x: i32, y: i32, }
-
-impl std::fmt::Display for Point {
-  fn fmt(&self, f:&mut std::fmt::Formatter) -> std::fmt::Result {
-    write!(f, "({},{})", self.x, self.y)
-  }
-}
-
-impl Point {
-  #[inline]
-  pub fn new(x:i32, y:i32) -> Self { Point {x,y} } }
-
-impl std::ops::Add for Point {
-  type Output = Point;
-  #[inline]
-  fn add(self, p:Point) -> Self::Output { Point{x:self.x.saturating_add(p.x),y:self.y.saturating_add(p.y)} }
-}
-impl std::ops::Sub for Point {
-  type Output = Point;
-  #[inline]
-  fn sub(self, p:Point) -> Self::Output { Point{x:self.x.saturating_sub(p.x),y:self.y.saturating_sub(p.y)} }
-}
-impl std::ops::Mul<i32> for Point {
-  type Output = Point;
-  #[inline]
-  fn mul(self, s:i32) -> Self::Output { Point{x:self.x.saturating_mul(s),y:self.y.saturating_mul(s)} }
-}
-impl std::ops::Div<i32> for Point {
-  type Output = Point;
-  #[inline]
-  fn div(self, s:i32) -> Self::Output { Point{x:self.x.saturating_div(s),y:self.y.saturating_div(s)} }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 
 #[derive(Copy,Clone,Eq,PartialEq,Ord,PartialOrd,Debug,Default,Hash)]
-pub struct Pointf { x: num, y: num, }
+pub struct Pti { x: nint, y: nint, }
 
-impl std::fmt::Display for Pointf {
+impl std::fmt::Display for Pti {
   fn fmt(&self, f:&mut std::fmt::Formatter) -> std::fmt::Result {
     write!(f, "({},{})", self.x, self.y)
   }
 }
 
-impl Pointf {
+impl Pti {
   #[inline]
-  pub fn new(x:num, y:num) -> Self { Pointf {x,y} } }
+  pub fn new(x:nint, y:nint) -> Self { Pti {x,y} } }
 
-impl std::ops::Add for Pointf {
-  type Output = Pointf;
+impl std::ops::Add for Pti {
+  type Output = Pti;
   #[inline]
-  fn add(self, p:Pointf) -> Self::Output { Pointf{x:self.x.add(p.x),y:self.y.add(p.y)} }
+  fn add(self, p:Pti) -> Self::Output { Pti{x:self.x+p.x,y:self.y+p.y} }
 }
-impl std::ops::Sub for Pointf {
-  type Output = Pointf;
+impl std::ops::Sub for Pti {
+  type Output = Pti;
   #[inline]
-  fn sub(self, p:Pointf) -> Self::Output { Pointf{x:self.x.sub(p.x),y:self.y.sub(p.y)} }
+  fn sub(self, p:Pti) -> Self::Output { Pti{x:self.x-p.x,y:self.y-p.y} }
 }
-impl std::ops::Mul<num> for Pointf {
-  type Output = Pointf;
+impl std::ops::Mul<nint> for Pti {
+  type Output = Pti;
   #[inline]
-  fn mul(self, s:num) -> Self::Output { Pointf{x:self.x.mul(s),y:self.y.mul(s)} }
+  fn mul(self, s:nint) -> Self::Output { Pti{x:self.x*s,y:self.y*s} }
 }
-impl std::ops::Div<num> for Pointf {
-  type Output = Pointf;
+impl std::ops::Div<nint> for Pti {
+  type Output = Pti;
   #[inline]
-  fn div(self, s:num) -> Self::Output { Pointf{x:self.x.div(s),y:self.y.div(s)} }
+  fn div(self, s:nint) -> Self::Output { Pti{x:self.x/s,y:self.y/s} }
 }
-impl std::ops::Mul<i32> for Pointf {
-  type Output = Pointf;
-  #[inline]
-  fn mul(self, s:i32) -> Self::Output { Pointf{x:self.x.mul(s),y:self.y.mul(s)} }
+
+////////////////////////////////////////////////////////////////////////////////
+
+#[derive(Copy,Clone,Eq,PartialEq,Ord,PartialOrd,Debug,Default,Hash)]
+pub struct Ptf { x: num, y: num, }
+
+impl std::fmt::Display for Ptf {
+  fn fmt(&self, f:&mut std::fmt::Formatter) -> std::fmt::Result {
+    write!(f, "({},{})", self.x, self.y)
+  }
 }
-impl std::ops::Div<i32> for Pointf {
-  type Output = Pointf;
+
+impl Ptf {
   #[inline]
-  fn div(self, s:i32) -> Self::Output { Pointf{x:self.x.div(s),y:self.y.div(s)} }
+  pub fn new(x:num, y:num) -> Self { Ptf {x,y} } }
+
+impl std::ops::Add for Ptf {
+  type Output = Ptf;
+  #[inline]
+  fn add(self, p:Ptf) -> Self::Output { Ptf{x:self.x.add(p.x),y:self.y.add(p.y)} }
+}
+impl std::ops::Sub for Ptf {
+  type Output = Ptf;
+  #[inline]
+  fn sub(self, p:Ptf) -> Self::Output { Ptf{x:self.x.sub(p.x),y:self.y.sub(p.y)} }
+}
+impl std::ops::Mul<num> for Ptf {
+  type Output = Ptf;
+  #[inline]
+  fn mul(self, s:num) -> Self::Output { Ptf{x:self.x.mul(s),y:self.y.mul(s)} }
+}
+impl std::ops::Div<num> for Ptf {
+  type Output = Ptf;
+  #[inline]
+  fn div(self, s:num) -> Self::Output { Ptf{x:self.x.div(s),y:self.y.div(s)} }
+}
+impl std::ops::Mul<i32> for Ptf {
+  type Output = Ptf;
+  #[inline]
+  fn mul(self, s:i32) -> Self::Output { Ptf{x:self.x.mul(s),y:self.y.mul(s)} }
+}
+impl std::ops::Div<i32> for Ptf {
+  type Output = Ptf;
+  #[inline]
+  fn div(self, s:i32) -> Self::Output { Ptf{x:self.x.div(s),y:self.y.div(s)} }
 }
 

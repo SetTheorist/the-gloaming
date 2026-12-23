@@ -5,16 +5,22 @@
 pub mod fixed;
 pub mod fov;
 pub mod geom;
+pub mod int;
+pub mod main_gui;
 pub mod main_terminal;
 pub mod map;
 pub mod tincture;
 pub mod ui;
 
+pub use crate::int::*;
 use crate::fixed::*;
 use crate::fov::*;
 
 pub fn main() -> std::io::Result<()> {
   flexi_logger::Logger::try_with_env().unwrap().start().unwrap();
+
+  let x = nint(17);
+  println!("{x}  {x:#}");
 
   let x = num::from(17)/600;
   println!("{x}  {x:#}");
@@ -50,6 +56,7 @@ pub fn main() -> std::io::Result<()> {
     println!();
   }
   main_terminal::main();
+  main_gui::main();
   Ok(())
 }
 

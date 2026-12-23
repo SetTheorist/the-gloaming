@@ -1,6 +1,6 @@
 [package]
 name = "the-gloaming"
-description = "A 64-bit saturating fixed-point number with a resolution of 1/6_000_000"
+description = "A traditional fantasy roguelike"
 version = "0.1.0"
 edition = "2024"
 default-run = "the-gloaming"
@@ -16,7 +16,7 @@ harness = false
 [dependencies]
 bitflags = "*"
 crossterm = "*"
-#eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+eframe = { version = "0.38", default-features = false, features = ["glow","default_fonts","x11","wayland","system_fonts"] }
 flexi_logger = "0.32"
 log = "0.4"
 #slotmap = { version = "1" }
