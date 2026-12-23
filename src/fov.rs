@@ -1,7 +1,7 @@
 
 // recursive shadow-casting field-of-view
 
-use crate::fixed::num;
+use crate::num::*;
 
 
 const OCTANTS: [[i32; 4]; 8] = [
@@ -11,7 +11,7 @@ const OCTANTS: [[i32; 4]; 8] = [
 
 // Returns a `w * h` mask of the cells visible from `(ox, oy)` within `radius`.
 // Opaque cells that are hit are included.
-pub fn fov(w: i32, h: i32, ox: i32, oy: i32, radius: num, opaque: &dyn Fn(i32, i32) -> bool) -> Vec<bool> {
+pub fn fov(w: i32, h: i32, ox: i32, oy: i32, radius: fix, opaque: &dyn Fn(i32, i32) -> bool) -> Vec<bool> {
   let mut mask = vec![false; (w * h) as usize];
   if ox < 0 || oy < 0 || ox >= w || oy >= h { return mask; }
   mask[(oy * w + ox) as usize] = true;
@@ -26,21 +26,21 @@ struct Cast<'a> {
   ox: i32,
   oy: i32,
   reach: i32,
-  r2: num,
+  r2: fix,
   opaque: &'a dyn Fn(i32, i32) -> bool,
   mask: &'a mut Vec<bool>,
 }
 
 impl<'a> Cast<'a> {
-  fn new(w: i32, h: i32, ox: i32, oy: i32, radius: num, opaque: &'a dyn Fn(i32, i32) -> bool, mask: &'a mut Vec<bool>) -> Self {
+  fn new(w: i32, h: i32, ox: i32, oy: i32, radius: fix, opaque: &'a dyn Fn(i32, i32) -> bool, mask: &'a mut Vec<bool>) -> Self {
     // rows past the map's extent are entirely out of bounds, so the reach can stop there
     let reach = radius.ceil().to_i32().min(w.max(h));
-    let r = radius + num::ONE / 2;
+    let r = radius + fix::ONE / 2;
     Cast { w, h, ox, oy, reach, r2: r * r, opaque, mask }
   }
 
   // Scans rows `row..=reach` of one octant between the `start` and `end` slopes.
-  // Slopes are exact fractions `(num, den)` with `den > 0`.
+  // Slopes are exact fractions `(fix, den)` with `den > 0`.
   fn scan(&mut self, row: i32, mut start: (i32, i32), end: (i32, i32), m: &[i32; 4]) {
     if start.0 * end.1 < end.0 * start.1 { return; }
     let mut next_start = start;
@@ -79,7 +79,7 @@ impl<'a> Cast<'a> {
   }
 
   // Scans rows `depth..=reach` of one quadrant between the `start` and `end` slopes.
-  // Slopes are exact fractions `(num, den)` of col/depth with `den > 0`.
+  // Slopes are exact fractions `(fix, den)` of col/depth with `den > 0`.
   fn scan_symmetric(&mut self, depth: i32, mut start: (i32, i32), end: (i32, i32), m: &[i32; 4]) {
     for depth in depth..=self.reach {
       // round(depth * start) with ties up, round(depth * end) with ties down
@@ -117,7 +117,7 @@ const QUADRANTS: [[i32; 4]; 4] = [
 // Symmetric shadow-casting: like `fov`, but for any two non-opaque cells, a is
 // visible from b exactly when b is visible from a (the line between their
 // centres is unobstructed). Opaque cells are lit if any part of them is seen.
-pub fn fov_symmetric(w: i32, h: i32, ox: i32, oy: i32, radius: num, opaque: &dyn Fn(i32, i32) -> bool) -> Vec<bool> {
+pub fn fov_symmetric(w: i32, h: i32, ox: i32, oy: i32, radius: fix, opaque: &dyn Fn(i32, i32) -> bool) -> Vec<bool> {
   let mut mask = vec![false; (w * h) as usize];
   if ox < 0 || oy < 0 || ox >= w || oy >= h { return mask; }
   mask[(oy * w + ox) as usize] = true;
@@ -135,7 +135,7 @@ mod tests {
     let (w, h) = (24, 18);
     let mut seed: u32 = 12345;
     let mut rand = || { seed = seed.wrapping_mul(1664525).wrapping_add(1013904223); seed >> 16 };
-    for radius in [num::from(3), num::from(7.5), num::from(40), num::MAX] {
+    for radius in [fix::from(3), fix::from(7.5), fix::from(40), fix::MAX] {
       for _ in 0..20 {
         let walls: Vec<bool> = (0..w * h).map(|_| rand() % 4 == 0).collect();
         let opaque = |x: i32, y: i32| walls[(y * w + x) as usize];
@@ -154,10 +154,10 @@ mod tests {
   #[test]
   fn symmetric_fov_open_room_and_wall() {
     // empty map: everything within the radius is lit
-    let mask = fov_symmetric(9, 9, 4, 4, num::from(20), &|_, _| false);
+    let mask = fov_symmetric(9, 9, 4, 4, fix::from(20), &|_, _| false);
     assert!(mask.iter().all(|&v| v));
     // a full-height wall column hides everything behind it, but is lit itself
-    let mask = fov_symmetric(9, 9, 1, 4, num::from(20), &|x, _| x == 4);
+    let mask = fov_symmetric(9, 9, 1, 4, fix::from(20), &|x, _| x == 4);
     for y in 0..9 {
       for x in 0..9 {
         assert_eq!(mask[(y * 9 + x) as usize], x <= 4, "cell {x},{y}");

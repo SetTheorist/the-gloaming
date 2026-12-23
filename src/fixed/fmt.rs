@@ -2,16 +2,16 @@ use super::*;
 use core::fmt::{self,Write};
 use core::str::FromStr;
 
-const SCALE: u64 = num::SCALE as u64;
+const SCALE: u64 = fix::SCALE as u64;
 const UNI: [char; 6] = ['0', '⅙', '⅓', '½', '⅔', '⅚'];
 const ASC: [&str; 6] = ["0", "1/6", "1/3", "1/2", "2/3", "5/6"];
 
 ////////////////////////////////////////
 // output
 
-impl fmt::Debug for num {
+impl fmt::Debug for fix {
   fn fmt(&self, f:&mut fmt::Formatter) -> fmt::Result {
-    //write!(f, "num({:016X})", self.0)
+    //write!(f, "fix({:016X})", self.0)
     fmt::Display::fmt(self, f)
   }
 }
@@ -19,7 +19,7 @@ impl fmt::Debug for num {
 /// `{}` is exact; up to 6 decimals, then `⅙ ⅓ ½ ⅔ ⅚` for remaining sixth-part of decimal last place
 /// `{:#}` is the same, but using ASCII with sixths written as `:1/6 :1/3 :1/2 :2/3 :5/6`
 /// `{:.N}` is plain decimal rounded to N places
-impl fmt::Display for num {
+impl fmt::Display for fix {
   fn fmt(&self, f:&mut fmt::Formatter) -> fmt::Result {
     let m = self.0.unsigned_abs();
     let (int,mut rem) = (m/SCALE, m%SCALE);
@@ -109,9 +109,9 @@ fn split_sixths(frac: &str) -> Option<(&str, u128)> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct ParseNumError;
-impl std::error::Error for ParseNumError {}
-impl fmt::Display for ParseNumError {
+pub struct ParseFixError;
+impl std::error::Error for ParseFixError {}
+impl fmt::Display for ParseFixError {
   fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     f.write_str("invalid fixed-point number")
   }
@@ -124,8 +124,8 @@ impl fmt::Display for ParseNumError {
 ///     or `:k` for `:k/6`.
 /// Everything [`Display`](fmt::Display) writes is read back exactly;
 /// decimals beyond the resolution are rounded to nearest and values out of range saturate.
-impl FromStr for num {
-  type Err = ParseNumError;
+impl FromStr for fix {
+  type Err = ParseFixError;
 
   fn from_str(s: &str) -> Result<Self, Self::Err> {
     let (neg, s) = match s.strip_prefix('-') {
@@ -133,17 +133,17 @@ impl FromStr for num {
       None => (false, s.strip_prefix('+').unwrap_or(s)),
     };
     let (int, frac) = s.split_once('.').unwrap_or((s, ""));
-    let (frac, sixths) = split_sixths(frac).ok_or(ParseNumError)?;
-    if int.is_empty() { return Err(ParseNumError); }
-    let int = digits(int).ok_or(ParseNumError)?;
-    digits(frac).ok_or(ParseNumError)?;
+    let (frac, sixths) = split_sixths(frac).ok_or(ParseFixError)?;
+    if int.is_empty() { return Err(ParseFixError); }
+    let int = digits(int).ok_or(ParseFixError)?;
+    digits(frac).ok_or(ParseFixError)?;
     // decimals beyond the 24th are far below the resolution.
     let places = frac.len().min(24);
-    let frac = digits(&frac[..places]).ok_or(ParseNumError)?;
+    let frac = digits(&frac[..places]).ok_or(ParseFixError)?;
     // fraction is (6 * frac + sixths) / (6 * 10^places); round it to raw units.
     let pow = 10u128.pow(places as u32);
     let raw = ((6 * frac + sixths) * 1_000_000 + pow / 2) / pow;
-    Ok(num::from_sign_mag(neg, int.saturating_mul(SCALE as u128).saturating_add(raw)))
+    Ok(fix::from_sign_mag(neg, int.saturating_mul(SCALE as u128).saturating_add(raw)))
   }
 }
 

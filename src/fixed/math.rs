@@ -1,6 +1,6 @@
 use super::*;
 
-impl num {
+impl fix {
   // TODO: nth_root(n:i32)
 
   #[inline(always)]
@@ -14,14 +14,14 @@ impl num {
       Self::ZERO
     } else {
       let n = (self.0 as u64).wrapping_mul(Self::SCALE as u64);
-      num(isqrt_round(n, (self.0 as f64 * Self::SCALE as f64).sqrt()) as i64)
+      fix(isqrt_round(n, (self.0 as f64 * Self::SCALE as f64).sqrt()) as i64)
     }
   }
   pub fn cbrt(self) -> Self {
     if self.0 == 0 {
           return Self::ZERO;
       }
-      const S2: u128 = (num::SCALE * num::SCALE) as u128;
+      const S2: u128 = (fix::SCALE * fix::SCALE) as u128;
       let n = self.0.unsigned_abs() as u128 * S2;
       let x = (self.0 as f64).abs() * S2 as f64;
       // Dividing the bits of an f64 by 3 divides its exponent by 3: with the right offset this is the cube root within 4% (the estimate of FreeBSD's `cbrt`).

@@ -4,6 +4,7 @@ use crossterm::{cursor, execute, terminal};
 use std::io::{self, Write as _};
 use std::time::{Duration, Instant};
 
+use crate::App;
 use crate::tincture::*;
 
 // Time between frames while anything moves.
@@ -39,35 +40,13 @@ fn ansi_out(buff: &mut String, g: &Glyph, x:i32, y:i32) {
   buff.push(g.ch);
 }
 
-const X:usize = 160;
-const Y:usize = 55;
-
-fn put_str(x:i32, y:i32, s:&str, fg:Rgb, dirty:&mut[bool], screen:&mut[Glyph]) {
-  if y<0 || y>=Y as i32 {return;}
-  for (i,ch) in s.chars().enumerate() {
-    let xi = x + i as i32;
-    if xi<0 || xi>=X as i32 {continue;}
-    let n = y*(X as i32) + x + (i as i32);
-    dirty[n as usize] = true;
-    screen[n as usize] = Glyph{ch,fg};
-  }
-}
-
-fn put_char(x:i32, y:i32, ch:char, fg:Rgb, dirty:&mut[bool], screen:&mut[Glyph]) {
-  if y<0 || y>=Y as i32 {return;}
-  if x<0 || x>=X as i32 {return;}
-  let n = y*(X as i32) + x;
-  dirty[n as usize] = true;
-  screen[n as usize] = Glyph{ch,fg};
-}
-
-fn output(dirty:&mut[bool], screen:&mut[Glyph], width:usize) -> String {
+fn output(app:&mut App, width:usize) -> String {
   let mut buff = String::default();
-  for y in 0..Y {
-    for x in 0..X.min(width) {
-      if dirty[y*X + x] {
-        ansi_out(&mut buff, &screen[y*X+x], x as i32, y as i32);
-        dirty[y*X + x] = false;
+  for y in 0..app.h {
+    for x in 0..app.w.min(width) {
+      if app.dirty[y*app.w + x] {
+        ansi_out(&mut buff, &app.screen[y*app.w+x], x as i32, y as i32);
+        app.dirty[y*app.w + x] = false;
       }
     }
   }
@@ -75,7 +54,7 @@ fn output(dirty:&mut[bool], screen:&mut[Glyph], width:usize) -> String {
 }
 
 
-pub fn main() -> io::Result<()> {
+pub fn main(mut app:App) -> io::Result<()> {
   //let args: Vec<String> = std::env::args().skip(1).collect();
   println!("Supported: {:?}", terminal::supports_keyboard_enhancement()?);
 
@@ -83,63 +62,22 @@ pub fn main() -> io::Result<()> {
   let mut out = io::stdout();
   let clock = Instant::now();
 
-  let mut dirty = vec![true;X*Y];
-  let mut screen = vec![Glyph{ch:' ',fg:Rgb::WHITE};X*Y];
-  let mut frames = 0;
-  let mut last_pressed = ' ';
-  let mut last_event : Option<Event> = None;
-
   let blue = Rgb::contrast_guard(Rgb::BLUE, Rgb::BLACK, 0.3);
   let red = Rgb::contrast_guard(Rgb::RED, Rgb::BLACK, 0.3);
   let green = Rgb::contrast_guard(Rgb::GREEN, Rgb::BLACK, 0.3);
 
-  for y in 0..Y { put_str(X as i32-10, y as i32, &format!("{:3}", y), green, &mut dirty, &mut screen); }
-  for x in (0..X).step_by(100) { put_str(x as i32, 28, &format!("{:01}", (x/100)%10), Rgb::new(1.0,1.0,0.3), &mut dirty, &mut screen); }
-  for x in (0..X).step_by(10) { put_str(x as i32, 29, &format!("{:01}", (x/10)%10), Rgb::new(1.0,1.0,0.4), &mut dirty, &mut screen); }
-  for x in 0..X { put_str(x as i32, 30, &format!("{:01}", x%10), Rgb::new(1.0,1.0,0.5), &mut dirty, &mut screen); }
-
-  for (i,s) in [
-    "| Wall | `#` | `░ ▒ ▓ █` |",
-    "| Door, closed / open | `+` / `-` | |",
-    "| Stairs up / down | `<` / `>` | `⩗ ⩘` |",
-    "| Altar | `_` | `⚎` |",
-    "| Grave | `+` | `± † ♰ ♱` |",
-    "| Herbs | `\"` | `∶ ∴ ∵ ∷` |",
-    "| Trap | `^` | `🝔` |",
-    "| Tree | `T` | |",
-    "| Statue | `&` | |",
-    "| Pool | `0` | `⊡ ⊝` |",
-    "| Water | `=` | `≈ ≃` |",
-    "| Magma | `=` | `≈ ≃ ≂` |",
-    "| Forest (overland) | `&` | |",
-    "| Hills (overland) | `~` | |",
-    "| Mountains (overland) | `^` | |",
-    "(`⌷ ⎕ ⌸ ⌹ ⌺ ⌻ ⌼ ⍁ ⍂ ⍃ ⍄`)",
-    "| Girdle | `[` | `⟦` |",
-    "| Gauntlets | `[` | `⟬` |",
-    "| Bracers | `[` | `⦅` |",
-    "| Helmet | `[` | `⦗` |",
-    "| Necklace | `'` | `☊ ☋` |",
-    "| Ring | `=` | `᳃` |",
-    "| Melee weapon | `\\` | |",
-    "| Missile | `/` | |",
-    "| Missile weapon, ammunition | `:` | |",
-    "| Potion | `!` | Alchemical symbols such as `🜘 🜞 🜫 🝅 🝋` |",
-    "| Scroll | `~` | `∞` |",
-    "| Book | `\"` | `¤ ⌑` |",
-  ].into_iter().enumerate() {
-    put_str(3,5+i as i32,s,Rgb::new(0.5,1.0,1.0), &mut dirty, &mut screen);
-  }
+  let mut frames = 0;
+  let mut last_pressed = ' ';
+  let mut last_event: Option<Event> = None;
 
   loop {
     frames += 1;
     let t = clock.elapsed().as_secs_f32();
     let width = terminal::size().ok().map(|(w, _)| w as usize).filter(|&w| w > 0).unwrap_or(usize::MAX);
-
-    put_str(1,Y as i32 -1,&format!("width:{} [{}]          ", width, last_pressed), blue, &mut dirty, &mut screen);
-    put_str(1,1,&format!("elapsed:{:.02}s  (fps={:.01})          ", t, frames as f32/t), Rgb::WHITE, &mut dirty, &mut screen);
-    put_str(1,2,&format!("event:{:?}                    ", last_event), red, &mut dirty, &mut screen);
-    let buff = output(&mut dirty, &mut screen, width);
+    app.put_str(1,app.h as i32 -1,&format!("width:{} [{}]          ", width, last_pressed), blue);
+    app.put_str(1,1,&format!("elapsed:{:.02}s  (fps={:.01})          ", t, frames as f32/t), Rgb::WHITE);
+    app.put_str(1,2,&format!("event:{:?}                    ", last_event), red);
+    let buff = output(&mut app, width);
     let _ = out.write_all(buff.as_bytes());
     let _ = out.flush()?;
 
@@ -169,7 +107,7 @@ pub fn main() -> io::Result<()> {
       },
       Event::Resize(..) => {
         execute!(out, terminal::Clear(terminal::ClearType::All))?;
-        dirty.fill(true);
+        app.dirty.fill(true);
         continue;
       }
       _ => continue,

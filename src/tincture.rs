@@ -1,4 +1,6 @@
 
+use crate::num::*;
+
 #[derive(Clone,Copy,Debug,Default,PartialEq)]
 pub struct Glyph {
   pub ch: char,
@@ -89,8 +91,60 @@ impl Rgb {
   }
 }
 
-pub trait Painter {
-  fn color_at(&self, idx:usize, width:usize) -> Rgb;
-  fn color(&self, s:&str) -> Vec<Glyph>;
+#[derive(Clone,Copy,Eq,PartialEq,Debug,Default)]
+pub enum Painter {
+  #[default]
+  Pure,
+  Bands, Grad, Seq, Border(fix), Pick,
 }
 
+impl Painter {
+  #[inline]
+  fn hash1(x:usize) -> usize {
+    let x = x as u32;
+    x.wrapping_mul(2654435761) as usize
+  }
+  #[inline]
+  fn hash2(x:usize) -> usize {
+    let mut x = x as u32;
+    x ^= x >> 16;
+    x = x.wrapping_mul(0x85ebca6b);
+    x ^= x >> 13;
+    x = x.wrapping_mul(0xc2b2ae35);
+    x ^= x >> 16;
+    x as usize
+  }
+  pub fn color(&self, colors:&[Rgb], s:&str) -> Vec<Glyph> {
+    let w = s.chars().count();
+    s.chars().enumerate().map(|(i,ch)|Glyph{ch,fg:self.color_at(colors,i,w)}).collect()
+  }
+  fn color_at(&self, colors:&[Rgb], idx:usize, width:usize) -> Rgb {
+    match self {
+      Painter::Pure => {
+        colors[0]
+      }
+      Painter::Bands => {
+        let nc = colors.len();
+        colors[(idx*nc/width.max(1)).min(nc-1)]
+      }
+      Painter::Grad => {
+        let nc = colors.len();
+        let u = idx as f32/(width as f32-1.0).max(1.0) * (nc-1) as f32;
+        let k = if nc>1 {(u as usize).min(nc-2)} else {0};
+        colors[k].lerp(colors[(k+1).min(nc-1)], u-(k as f32))
+      }
+      Painter::Seq => {
+        let nc = colors.len();
+        colors[idx%nc]
+      }
+      Painter::Border(bw) => {
+        let nc = colors.len();
+        if (fix::from(idx.min(width-idx-1) as i32)<*bw) {colors[1]} else {colors[0]}
+      }
+      Painter::Pick => {
+        let nc = colors.len();
+        colors[(Painter::hash1(idx)^Painter::hash2(width))%nc]
+      }
+    }
+  }
+}
