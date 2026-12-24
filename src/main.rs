@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 #![allow(non_camel_case_types)]
 
+pub mod dice;
 pub mod fixed;
 pub mod fov;
 pub mod geom;
@@ -96,18 +97,32 @@ impl App {
       "Hills (overland) | `~` |",
       "Mountains (overland) | `^` |",
       "⌷ ⎕ ⌸ ⌹ ⌺ ⌻ ⌼ ⍁ ⍂ ⍃ ⍄`)",
-      "Girdle | `[` | `⟦`",
-      "Gauntlets | `[` | `⟬`",
-      "Bracers | `[` | `⦅`",
-      "Helmet | `[` | `⦗`",
+      //"Girdle | `[` | `⟦`",
+      //"Gauntlets | `[` | `⟬`",
+      //"Bracers | `[` | `⦅`",
+      //"Helmet | `[` | `⦗`",
       "Necklace | `'` | `☊ ☋`",
       "Ring | `=` | `᳃`",
-      "Melee weapon | `\\` |",
-      "Missile | `/` |",
-      "Missile weapon, ammunition | `:` |",
+      //"Melee weapon | `\\` |",
+      //"Missile | `/` |",
+      //"Missile weapon, ammunition | `:` |",
       "Potion | `!` | Alchemical symbols such as `🜘 🜞 🜫 🝅 🝋`",
-      "Scroll | `~` | `∞`",
-      "Book | `\"` | `¤ ⌑`",
+      //"Scroll | `~` | `∞`",
+      //"Book | `\"` | `¤ ⌑`",
+      "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+      "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+      "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+      "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+      "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+      "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+      "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+      "########################################",
+      "########################################",
+      "########################################",
+      "########################################",
+      "########################################",
+      "########################################",
+      "########################################",
     ].into_iter().enumerate() {
       let v = [
           Painter::Pure,
@@ -172,6 +187,22 @@ pub fn main() -> std::io::Result<()> {
   app.init();
   main_terminal::main(app);
   main_gui::main();
+
+  let mut rng = crate::rng::Rng::new(crate::rng::Key::from_raw(13));
+  let mut v = (0..100).map(|_|rng.normal()).collect::<Vec<_>>(); v.sort();
+  println!("{}  {:?}", v.iter().sum::<fix>()/fix::from(v.len() as i32), v);
+  let mut v = (0..100).map(|_|rng.normal_ms(fix::from(1),fix::from(2))).collect::<Vec<_>>(); v.sort();
+  println!("{}  {:?}", v.iter().sum::<fix>()/fix::from(v.len() as i32), v);
+
+  let mx = 100;//8;//100;
+  println!("  0: {:?}", (0..40).map(|_|rng.angband_m(mx,0)).collect::<Vec<_>>());
+  println!(" 10: {:?}", (0..40).map(|_|rng.angband_m(mx,5)).collect::<Vec<_>>());
+  println!(" 50: {:?}", (0..40).map(|_|rng.angband_m(mx,50)).collect::<Vec<_>>());
+  println!("100: {:?}", (0..40).map(|_|rng.angband_m(mx,100)).collect::<Vec<_>>());
+
+  let d = "1+2x6+x6-1".parse::<crate::dice::Dice>().unwrap();
+  println!("{}: {:?}", d, (0..40).map(|_|rng.roll(&d)).collect::<Vec<_>>());
+
   Ok(())
 }
 

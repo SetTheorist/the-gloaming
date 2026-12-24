@@ -35,6 +35,19 @@ impl Rgb {
     let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     (q(self.r), q(self.g), q(self.b))
   }
+  // "#xxyyzz" hex digits
+  pub fn from_hex(s:&str) -> Option<Rgb> {
+    if s.chars().next().unwrap()!='#' {
+      None
+    } else {
+      u32::from_str_radix(&s[1..], 16).map(|x|{
+        let r = ((x>>16)&0xFF) as f32/255.0;
+        let g = ((x>> 8)&0xFF) as f32/255.0;
+        let b = ((x    )&0xFF) as f32/255.0;
+        Rgb{r,g,b}
+      }).ok()
+    }
+  }
   #[inline]
   pub fn scale(self, k: f32) -> Rgb {
     Rgb::new(self.r * k, self.g * k, self.b * k)
@@ -100,12 +113,7 @@ pub enum Painter {
 
 impl Painter {
   #[inline]
-  fn hash1(x:usize) -> usize {
-    let x = x as u32;
-    x.wrapping_mul(2654435761) as usize
-  }
-  #[inline]
-  fn hash2(x:usize) -> usize {
+  fn hash(x:usize) -> usize {
     let mut x = x as u32;
     x ^= x >> 16;
     x = x.wrapping_mul(0x85ebca6b);
@@ -143,8 +151,58 @@ impl Painter {
       }
       Painter::Pick => {
         let nc = colors.len();
-        colors[(Painter::hash1(idx)^Painter::hash2(width))%nc]
+        colors[Painter::hash(idx^Painter::hash(width))%nc]
       }
     }
   }
 }
+
+/*
+PALETTE = {
+    "black": "#000000", "dark": "#4a4a52", "grey": "#8c8c94", "silver": "#c4c4cc", "white": "#ffffff",
+    "crimson": "#a83228", "red": "#e0453a", "rust": "#c0621e", "orange": "#f08a2c",
+    "brown": "#a8733c", "gold": "#f2c84b", "yellow": "#f5ee6e",
+    "moss": "#2f8f3f", "green": "#5cc45c", "navy": "#2f4fb0", "blue": "#4f7fe8",
+    "teal": "#3fb8a8", "cyan": "#6fd8ee", "violet": "#a070f0", "pink": "#f080c0",
+    "infra": "#ff6030", "esp": "#50e6d7", "mystic": "#c882ff", "veil": "#e1ebff",
+}
+
+LETTERS = {
+    "k": "black", "K": "dark",
+    "w": "grey", "W": "white",
+    "r": "crimson", "R": "red",
+    "o": "rust", "O": "orange",
+    "y": "brown", "Y": "gold",
+    "g": "moss", "G": "green",
+    "b": "navy", "B": "blue",
+    "c": "teal", "C": "cyan",
+    "m": "violet", "M": "pink",
+}
+
+STYLES = {
+    # message
+    "good": "green", "bad": "red", "warn": "gold", "note": "grey",
+    "danger": "white/red bold",
+    # numbers
+    "dmg": "red bold", "heal": "green bold",
+    # elements
+    "fire": "seq(R-O-Y-O, speed=2)",
+    "cold": "grad(W-C) glint",
+    "shock": "speckle(B-C-W, rate=2)",
+    "acid": "grad(green, yellow)",
+    "poison": "green breathe(amp=0.3, period=2)",
+    # items
+    "blessed": "cyan", "cursed": "red dim", "magic": "mystic",
+    "artifact": "grad(Y-W-Y, speed=4) bold",
+    # the rest
+    "chaos": "speckle(m-M-R-c, rate=2)",
+    "rainbow": "grad(R-O-Y-G-C-B-m)",
+    "key": "gold bold",
+    # 13.6.10: added in data, with no code
+    "dragonfire": "grad(W-Y-R, speed=6) bold",
+    "ember": "r-r-R-Y-W",
+    "horned": "border(w-Y)",
+    "boss": "gold bold breathe(amp=0.2, period=4)",
+}
+*/
+

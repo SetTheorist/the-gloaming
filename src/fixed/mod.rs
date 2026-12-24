@@ -189,4 +189,15 @@ impl fix {
   }
 }
 
+impl std::iter::Sum for fix {
+  fn sum<I: Iterator<Item = Self>>(mut iter: I) -> Self {
+    iter.fold(fix::ZERO, |sum,x|{sum+x})
+  }
+}
+impl<'a> std::iter::Sum<&'a Self> for fix {
+  fn sum<I: Iterator<Item = &'a Self>>(mut iter: I) -> Self {
+    iter.fold(fix::ZERO, |sum,x|{sum+*x})
+  }
+}
+
 
