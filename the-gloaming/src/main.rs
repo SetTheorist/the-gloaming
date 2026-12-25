@@ -2,10 +2,13 @@
 #![allow(dead_code)]
 #![allow(non_camel_case_types)]
 
+pub mod ai;
 pub mod dice;
 pub mod fixed;
 pub mod fov;
+pub mod game;
 pub mod geom;
+pub mod id;
 pub mod main_gui;
 pub mod main_terminal;
 pub mod map;
@@ -141,6 +144,41 @@ impl App {
       }
       //self.put_str(3,5+i as i32,s,Rgb::new(0.5,1.0,1.0));
     }
+
+    let platinum =  Rgb::from_hex("#D9D9D9").unwrap();
+    let gold =      Rgb::from_hex("#FFD700").unwrap();
+    let electrum =  Rgb::from_hex("#E7C697").unwrap();
+    let silver =    Rgb::from_hex("#C0C0C0").unwrap();
+    let copper =    Rgb::from_hex("#B87333").unwrap();
+    self.put_str(130,1," 3",platinum);
+    self.put_str(132,1,"21",gold);
+    self.put_str(134,1,"39",electrum);
+    self.put_str(136,1," 4",silver);
+    self.put_str(138,1,"99",copper);
+
+    self.put_str(130,2," 3",Rgb::WHITE); self.put_str(132,2,"p",platinum);
+    self.put_str(133,2,"21",Rgb::WHITE); self.put_str(135,2,"g",gold);
+    self.put_str(136,2,"39",Rgb::WHITE); self.put_str(138,2,"e",electrum);
+    self.put_str(139,2," 4",Rgb::WHITE); self.put_str(141,2,"s",silver);
+    self.put_str(142,2,"99",Rgb::WHITE); self.put_str(144,2,"c",copper);
+
+    self.put_str(130,3,"3p",platinum);  self.put_str(132,3,"/",Rgb::WHITE);
+    self.put_str(133,3,"21g",gold);     self.put_str(136,3,"/",Rgb::WHITE);
+    self.put_str(137,3,"39e",electrum); self.put_str(140,3,"/",Rgb::WHITE);
+    self.put_str(141,3,"4s",silver);    self.put_str(143,3,"/",Rgb::WHITE);
+    self.put_str(144,3,"199c",copper);
+
+    self.put_str(130,4,"3",platinum);  self.put_str(131,4,"/",Rgb::WHITE);
+    self.put_str(132,4,"21",gold);     self.put_str(134,4,"/",Rgb::WHITE);
+    self.put_str(135,4,"39",electrum); self.put_str(137,4,"/",Rgb::WHITE);
+    self.put_str(138,4,"4",silver);    self.put_str(139,4,"/",Rgb::WHITE);
+    self.put_str(140,4,"199",copper);
+
+    self.put_str(130,5," 3",platinum); self.put_str(132,5,"p",platinum);
+    self.put_str(133,5,"21",gold); self.put_str(135,5,"g",gold);
+    self.put_str(136,5,"39",electrum); self.put_str(138,5,"e",electrum);
+    self.put_str(139,5," 4",silver); self.put_str(141,5,"s",silver);
+    self.put_str(142,5,"99",copper); self.put_str(144,5,"c",copper);
   }
 }
 
@@ -186,7 +224,7 @@ pub fn main() -> std::io::Result<()> {
   let mut app = App::new(160,55);
   app.init();
   main_terminal::main(app);
-  main_gui::main();
+  //main_gui::main();
 
   let mut rng = crate::rng::Rng::new(crate::rng::Key::from_raw(13));
   let mut v = (0..100).map(|_|rng.normal()).collect::<Vec<_>>(); v.sort();
@@ -203,6 +241,13 @@ pub fn main() -> std::io::Result<()> {
   let d = "1+2x6+x6-1".parse::<crate::dice::Dice>().unwrap();
   println!("{}: {:?}", d, (0..40).map(|_|rng.roll(&d)).collect::<Vec<_>>());
 
+  {
+    use crate::geom::*;
+    println!("{:?}", LineIter::new(Pti::from((1,1)),Pti::from((3,7))).collect::<Vec<_>>());
+  }
+  for d in [40,50,60,80,100,120,150,160,180,200,210,240,250,300].into_iter() {
+    println!("{}  {}  {}", d, fix::ONE/d, (fix::ONE/d)*d);
+  }
   Ok(())
 }
 

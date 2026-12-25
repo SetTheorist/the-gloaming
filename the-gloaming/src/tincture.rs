@@ -7,7 +7,6 @@ pub struct Glyph {
   pub fg: Rgb,
 }
 
-
 #[derive(Clone,Copy,Debug,Default,PartialEq)]
 pub struct Rgb {
   pub r:f32,
