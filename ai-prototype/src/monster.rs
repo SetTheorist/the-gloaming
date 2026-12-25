@@ -1,10 +1,11 @@
 
+use crate::geom::*;
+
 #[derive(Clone,Debug)]
 pub struct Monster {
   //
   hp:i32,
-  x:i32,
-  y:i32,
+  loc:Pt,
   to_hit:i32,
   damage:i32,
   energy:i32,
@@ -42,11 +43,11 @@ pub enum State {
 #[derive(Clone,Copy,Eq,PartialEq,Hash,Debug)]
 pub enum Goal {
   Idle,
-  Guard((i32,i32),i32), // cell,leash
-  Wander((i32,i32)), // waypoint
+  Guard(Pt,i32), // cell,leash
+  Wander(Pt), // waypoint
   Follow(usize,i32), // creature,distance
-  Investigate((i32,i32),u32), // cell,turns_left
-  Flee(usize,(i32,i32)), // threat,refuge
+  Investigate(Pt,u32), // cell,turns_left
+  Flee(usize,Pt), // threat,refuge
 }
 
 #[derive(Clone,Copy,Eq,PartialEq,Hash,Debug)]
