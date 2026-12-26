@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 #![allow(unused)]
 
+pub mod bitgrid;
 pub mod game;
 pub mod geom;
 pub mod map;
@@ -83,63 +84,76 @@ pub fn main() -> io::Result<()> {
   //let args: Vec<String> = std::env::args().skip(1).collect();
   println!("Supported: {:?}", terminal::supports_keyboard_enhancement()?);
 
-  let _terminal = Terminal::enter()?;
-  let mut out = io::stdout();
-  let clock = Instant::now();
+  {
+    let _terminal = Terminal::enter()?;
+    let mut out = io::stdout();
+    let clock = Instant::now();
 
-  let mut frames = 0;
-  let mut last_pressed = ' ';
-  let mut last_event: Option<Event> = None;
+    let mut frames = 0;
+    let mut last_pressed = ' ';
+    let mut last_event: Option<Event> = None;
 
-  let mut map = Map::new(40,20);
-  let mut pp = Pt::new(10,10);
+    let mut map = Map::new(40,20);
+    let mut pp = Pt::new(10,10);
 
-  map.get_mut(Pt::new(5,5)).carries_scent = false;
-  map.get_mut(Pt::new(5,15)).carries_scent = false;
-  map.get_mut(Pt::new(15,5)).carries_scent = false;
-  map.get_mut(Pt::new(15,15)).carries_scent = false;
-  for x in 4..16 {
-    map.get_mut(Pt::new(x,6)).glyph = '#';
-    map.get_mut(Pt::new(x,6)).passable = false;
-  }
+    map.get_mut(Pt::new(5,5)).carries_scent = false;
+    map.get_mut(Pt::new(5,15)).carries_scent = false;
+    map.get_mut(Pt::new(15,5)).carries_scent = false;
+    map.get_mut(Pt::new(15,15)).carries_scent = false;
+    for x in 4..16 {
+      map.get_mut(Pt::new(x,6)).glyph = '#';
+      map.get_mut(Pt::new(x,6)).passable = false;
+    }
 
-  loop {
-    frames += 1;
-    let t = clock.elapsed().as_secs_f32();
-    let width = terminal::size().ok().map(|(w, _)| w as usize).filter(|&w| w > 0).unwrap_or(usize::MAX);
-    if !event::poll(FRAME)? { continue; }
-    let ev = event::read()?;
-    last_event = Some(ev.clone());
-    let key = match ev {
-      Event::Key(k) if k.kind != KeyEventKind::Release => match k.code {
-        KeyCode::Char(c) => c.to_ascii_lowercase(),
-        KeyCode::Up => 'w', KeyCode::Down => 's', KeyCode::Left => 'a', KeyCode::Right => 'd',
-        KeyCode::Esc => 'q',
+    loop {
+      frames += 1;
+      let t = clock.elapsed().as_secs_f32();
+      let width = terminal::size().ok().map(|(w, _)| w as usize).filter(|&w| w > 0).unwrap_or(usize::MAX);
+      if !event::poll(FRAME)? { continue; }
+      let ev = event::read()?;
+      last_event = Some(ev.clone());
+      let key = match ev {
+        Event::Key(k) if k.kind != KeyEventKind::Release => match k.code {
+          KeyCode::Char(c) => c.to_ascii_lowercase(),
+          KeyCode::Up => 'w', KeyCode::Down => 's', KeyCode::Left => 'a', KeyCode::Right => 'd',
+          KeyCode::Esc => 'q',
+          _ => continue,
+        },
+        Event::Resize(..) => {
+          execute!(out, terminal::Clear(terminal::ClearType::All))?;
+          continue;
+        }
         _ => continue,
-      },
-      Event::Resize(..) => {
-        execute!(out, terminal::Clear(terminal::ClearType::All))?;
-        continue;
-      }
-      _ => continue,
-    };
-    last_pressed = key;
+      };
+      last_pressed = key;
 
-    map.get_mut(pp).glyph = ' ';
-    map.get_mut(pp).player = false;
-    if key=='w' { pp = pp + Pt::new(0,-1); }
-    if key=='a' { pp = pp + Pt::new(-1,0); }
-    if key=='s' { pp = pp + Pt::new(0,1); }
-    if key=='d' { pp = pp + Pt::new(1,0); }
-    map.get_mut(pp).glyph = '@';
-    map.get_mut(pp).player = true;
-    map.get_mut(pp).player_scent = 1.0;
+      map.get_mut(pp).glyph = ' ';
+      map.get_mut(pp).player = false;
+      if key=='w' { pp = pp + Pt::new(0,-1); }
+      if key=='a' { pp = pp + Pt::new(-1,0); }
+      if key=='s' { pp = pp + Pt::new(0,1); }
+      if key=='d' { pp = pp + Pt::new(1,0); }
+      map.get_mut(pp).glyph = '@';
+      map.get_mut(pp).player = true;
+      map.get_mut(pp).player_scent = 1.0;
 
-    update(&mut map);
-    let buff = display(&map);
-    let _ = out.write_all(buff.as_bytes());
-    let _ = out.flush();
+      update(&mut map);
+      let buff = display(&map);
+      let _ = out.write_all(buff.as_bytes());
+      let _ = out.flush();
 
-    if key=='q' { return Ok(()); }
+      if key=='q' { break; }
+    }
   }
+
+  let mut b = crate::bitgrid::BitGrid::new(10,10);
+  println!("{:?}", b);
+  b.set(Pt::new(3,3),true);
+  b.set(Pt::new(5,5),true);
+  b.set(Pt::new(7,2),true);
+  println!("{:?}", b);
+  b.fill();
+  println!("{:?}", b);
+
+  Ok(())
 }
