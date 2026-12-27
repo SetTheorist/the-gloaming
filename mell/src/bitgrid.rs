@@ -72,7 +72,7 @@ impl BitGrid {
     self.bits.fill(0x0000_0000);
   }
   pub fn fill(&mut self) {
-    self.bits.fill(0xFFFF_FFFF);
+    self.bits.fill(0xFFFF_FFFF_FFFF_FFFF);
     self.clear_tail();
   }
   pub fn invert(&mut self) {
@@ -80,11 +80,11 @@ impl BitGrid {
     self.clear_tail();
   }
   ////////////////////
-  pub fn or(&self, b:&BitGrid) -> BitGrid { let mut a = self.clone(); a.or_with(b); a }
-  pub fn or_not(&self, b:&BitGrid) -> BitGrid { let mut a = self.clone(); a.or_not_with(b); a }
-  pub fn and(&self, b:&BitGrid) -> BitGrid { let mut a = self.clone(); a.and_with(b); a }
-  pub fn and_not(&self, b:&BitGrid) -> BitGrid { let mut a = self.clone(); a.and_not_with(b); a }
-  pub fn xor(&self, b:&BitGrid) -> BitGrid { let mut a = self.clone(); a.xor_with(b); a }
+  #[must_use] pub fn or(&self, b:&BitGrid) -> BitGrid { let mut a = self.clone(); a.or_with(b); a }
+  #[must_use] pub fn or_not(&self, b:&BitGrid) -> BitGrid { let mut a = self.clone(); a.or_not_with(b); a }
+  #[must_use] pub fn and(&self, b:&BitGrid) -> BitGrid { let mut a = self.clone(); a.and_with(b); a }
+  #[must_use] pub fn and_not(&self, b:&BitGrid) -> BitGrid { let mut a = self.clone(); a.and_not_with(b); a }
+  #[must_use] pub fn xor(&self, b:&BitGrid) -> BitGrid { let mut a = self.clone(); a.xor_with(b); a }
   //
   pub fn or_with(&mut self, b:&BitGrid) {
     assert!(self.size==b.size);

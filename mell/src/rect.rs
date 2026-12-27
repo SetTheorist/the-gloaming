@@ -35,15 +35,15 @@ impl R {
   pub fn intersects(&self, r:&R) -> bool {
     let bl_x = self.bl.x.max(r.bl.x);
     let bl_y = self.bl.y.max(r.bl.y);
-    let tr_x = self.tr.x.max(r.tr.x);
-    let tr_y = self.tr.y.max(r.tr.y);
-    (bl_x < tr_x) && (bl_y < tr_y)
+    let tr_x = self.tr.x.min(r.tr.x);
+    let tr_y = self.tr.y.min(r.tr.y);
+    (bl_x <= tr_x) && (bl_y <= tr_y)
   }
   pub fn intersection(&self, r:&R) -> Option<R> {
     let bl_x = self.bl.x.max(r.bl.x);
     let bl_y = self.bl.y.max(r.bl.y);
-    let tr_x = self.tr.x.max(r.tr.x);
-    let tr_y = self.tr.y.max(r.tr.y);
+    let tr_x = self.tr.x.min(r.tr.x);
+    let tr_y = self.tr.y.min(r.tr.y);
     ((bl_x <= tr_x) && (bl_y <= tr_y)).then_some(R{bl:P{x:bl_x,y:bl_y},tr:P{x:tr_x,y:tr_y}})
   }
   // converts point in rect to index in 1d-array
@@ -86,7 +86,7 @@ impl IntoIterator for R {
 }
 ////////////////////
 #[derive(Clone,Copy,Debug)]
-enum RectBoundaryIteratorState { B, R, T, L, Done }
+enum RectBoundaryIteratorState { B, R, T, L, Line, Done }
 #[derive(Clone,Copy,Debug)]
 pub struct RectBoundaryIterator {
   span: R,
@@ -96,8 +96,8 @@ pub struct RectBoundaryIterator {
 impl RectBoundaryIterator {
   fn new(span:R) -> Self {
     if span.bl.x==span.tr.x || span.bl.y==span.tr.y {
-      let state = RectBoundaryIteratorState::Done;
-      let next_point = P::default();
+      let state = RectBoundaryIteratorState::Line;
+      let next_point = span.bl;
       RectBoundaryIterator { span, state, next_point }
     } else {
       let state = RectBoundaryIteratorState::B;
@@ -139,6 +139,17 @@ impl Iterator for RectBoundaryIterator {
         self.next_point.y -= 1;
         if self.next_point.y == self.span.bl.y {
           self.state = RectBoundaryIteratorState::Done;
+        }
+        res
+      }
+      RectBoundaryIteratorState::Line => {
+        let res = Some(self.next_point);
+        if self.next_point == self.span.tr {
+          self.state = RectBoundaryIteratorState::Done;
+        } else if self.span.bl.x == self.span.tr.x {
+          self.next_point.y += 1;
+        } else {
+          self.next_point.x += 1;
         }
         res
       }
