@@ -152,6 +152,8 @@ pub fn main() -> io::Result<()> {
   b.set(Pt::new(5,5),true);
   b.set(Pt::new(7,2),true);
   println!("{:?}", b);
+  b.invert();
+  println!("{:?}", b);
   b.fill();
   println!("{:?}", b);
 

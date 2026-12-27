@@ -18,15 +18,15 @@ pub struct Cell {
 }
 
 pub struct Map {
-  pub w:i32,
-  pub h:i32,
+  pub w:i16,
+  pub h:i16,
   pub cells:Vec<Cell>,
   pub player:Pt,
   pub monsters:Vec<Monster>
 }
 
 impl Map {
-  pub fn new(w:i32,h:i32) -> Self {
+  pub fn new(w:i16,h:i16) -> Self {
     let cells = vec![Cell{glyph:' ',player_scent:0.0,passable:true,clear:true,carries_scent:true,..Cell::default()};(1+w*h) as usize];
     let player = (10,10).into();
     let monsters = Vec::default();

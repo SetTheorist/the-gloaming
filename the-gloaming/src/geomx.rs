@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 #[derive(Copy,Clone,Eq,PartialEq,Default,Hash)]
-pub struct Pt { pub x: i32, pub y: i32, }
+pub struct Pt { pub x: i16, pub y: i16, }
 
 impl std::fmt::Debug for Pt {
   fn fmt(&self, f:&mut std::fmt::Formatter) -> std::fmt::Result {
@@ -15,19 +15,19 @@ impl std::fmt::Display for Pt {
   }
 }
 
-impl From<(i32,i32)> for Pt {
-  fn from((x,y):(i32,i32)) -> Pt {
+impl From<(i16,i16)> for Pt {
+  fn from((x,y):(i16,i16)) -> Pt {
     Pt::new(x,y)
   }
 }
 
 impl Pt {
   #[inline]
-  pub fn new(x:i32, y:i32) -> Self {
+  pub fn new(x:i16, y:i16) -> Self {
     Pt {x,y}
   }
   #[inline]
-  pub fn d2(self,p:Pt) -> i32 {
+  pub fn d2(self,p:Pt) -> i16 {
     let d = (self-p);
     d.x*d.x + d.y*d.y
   }
@@ -43,26 +43,26 @@ impl std::ops::Sub for Pt {
   #[inline]
   fn sub(self, p:Pt) -> Self::Output { Pt{x:self.x-p.x,y:self.y-p.y} }
 }
-impl std::ops::Mul<i32> for Pt {
+impl std::ops::Mul<i16> for Pt {
   type Output = Pt;
   #[inline]
-  fn mul(self, s:i32) -> Self::Output { Pt{x:self.x*s,y:self.y*s} }
+  fn mul(self, s:i16) -> Self::Output { Pt{x:self.x*s,y:self.y*s} }
 }
-impl std::ops::Div<i32> for Pt {
+impl std::ops::Div<i16> for Pt {
   type Output = Pt;
   #[inline]
-  fn div(self, s:i32) -> Self::Output { Pt{x:self.x/s,y:self.y/s} }
+  fn div(self, s:i16) -> Self::Output { Pt{x:self.x/s,y:self.y/s} }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 
 #[derive(Clone,Copy,Debug,Eq,PartialEq)]
 pub struct LineIter {
-  bx:i32, by:i32,
-  dx:i32, dy:i32,
-  sx:i32, sy:i32,
-  x:i32, y:i32,
-  err:i32,
+  bx:i16, by:i16,
+  dx:i16, dy:i16,
+  sx:i16, sy:i16,
+  x:i16, y:i16,
+  err:i16,
   n:usize,
 }
 
