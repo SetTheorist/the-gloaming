@@ -1,31 +1,131 @@
-
 use std::collections::{BTreeMap,HashMap};
+use std::marker::PhantomData;
 
-
-////////////////////////////////////////
-// indexes into registry - fixed after load
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct FixtureId(pub u16);  // fx_altar, ...
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct TerrainId(pub u16);  // t_granite, ...
-
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct StructId(pub u32); // index into Map::structures, in order of making
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct ZoneId(pub u32);
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct MarkerId(pub u32);
-
-// bare-word names - index into closed list - fixed after load
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct BoardKey(pub u16);   // room_count, main_path_len, ...
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct FieldId(pub u16);    // elevation, moisture, off_path, ...
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct FlagId(pub u16);     // locked, room, corridor, doorway, shaft, ...
-impl FlagId { pub const LOCKED:usize = 0; }
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct KindId(pub u16);     // structure and zone kinds: room, keep, pocket, log, region, ...
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct MarkerKind(pub u16); // stairs_up, monster, gate, waypoint, ...
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct MaskId(pub u16);     // shrine, enclosure_interior, main_path, ...
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct ZoneName(pub u16);   // halls, market, ...
-
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct Tag(pub u32);   // interned free text: "vault", "leader", ...
+use crate::rng::Rng;
+use crate::util;
 
 ////////////////////////////////////////
-#[derive(Clone,Debug,Default)]
+pub trait Id: Copy+Eq+std::fmt::Debug {
+  const SORT: &'static str;   // "terrain", "flag", ...: for messages
+  fn from_index(i:usize) -> Self;
+  fn index(self) -> usize;
+}
+macro_rules! ids { ($($name:ident($int:ty) $sort:literal;)*) => {$(
+  #[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct $name(pub $int);
+  impl std::fmt::Display for $name{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"{self:?}")}}
+  impl Id for $name {
+    const SORT: &'static str = $sort;
+    fn from_index(i:usize) -> Self { $name(<$int>::try_from(i).unwrap_or_else(|_|panic!("registry: too many {}s", $sort))) }
+    fn index(self) -> usize { self.0 as usize }
+  }
+)*}; }
+
+ids! {
+  // definitions - index into a table of the registry - fixed after load
+  TerrainId(u16) "terrain";         // t_granite, ...
+  FixtureId(u16) "fixture";         // fx_altar, ...
+  PrefabId(u16) "prefab";           // pf_shrine, ...
+
+  // bare-word names - index into closed list - fixed after load
+  FlagId(u16) "flag";               // locked, room, corridor, doorway, shaft, ...
+  FieldId(u16) "field";             // elevation, moisture, off_path, ...
+  MaskId(u16) "mask";               // shrine, enclosure_interior, main_path, ...
+  KindId(u16) "kind";               // structure and zone kinds: room, keep, pocket, log, region, ...
+  MarkerKind(u16) "marker kind";    // stairs_up, monster, gate, waypoint, ...
+  ZoneName(u16) "zone";             // halls, market, ...
+  BoardKey(u16) "board key";        // room_count, main_path_len, ...
+  Tag(u32) "tag";                   // interned free text: "vault", "leader", ...
+
+  // index into the lists of a Map, in order of making
+  StructId(u32) "structure";
+  ZoneId(u32) "zone";
+  MarkerId(u32) "marker";
+}
+impl FlagId { pub const LOCKED: FlagId = FlagId(0); }   // "f_locked": entry 0 of Registry::flags
+
+// A slot (`L` is `TerrainId` or `FixtureId`)
+#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd)]
+pub struct SlotId<L>(pub u16, pub PhantomData<L>);
+pub type TerrainSlot = SlotId<TerrainId>;   // base, wall, floor
+pub type FixtureSlot = SlotId<FixtureId>;   // door, stairs_up, stairs_down
+impl<L> std::fmt::Debug for SlotId<L>{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{
+  write!(f,"SlotId<{}>({})",std::any::type_name::<L>().rsplit("::").next().unwrap_or(""),self.0)
+}}
+impl<L> std::fmt::Display for SlotId<L>{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"{self:?}")}}
+macro_rules! slot_ids { ($($layer:ty, $sort:literal;)*) => {$(
+  impl Id for SlotId<$layer> {
+    const SORT: &'static str = $sort;
+    fn from_index(i:usize) -> Self { SlotId(u16::try_from(i).unwrap_or_else(|_|panic!("registry: too many {}s", $sort)), PhantomData) }
+    fn index(self) -> usize { self.0 as usize }
+  }
+)*}; }
+slot_ids! { TerrainId, "terrain slot"; FixtureId, "fixture slot"; }
+impl TerrainSlot { pub const BASE: TerrainSlot = SlotId(0, PhantomData); }   // "base": entry 0 of Registry::terrain_slots; default cell for new map
+
+////////////////////////////////////////
+// Names in order added, what each stands for, and index.
+//   reg.fixtures.id("fx_door")     the id of a name, otherwise panics with the nearest name
+//   reg.fixtures.find("fx_door")   the same, returns Option
+//   reg.fixtures.name(id)          the name for id
+//   reg.fixtures[id]               the definition
+// A table of bare words holds no definitions: `Table<FlagId>`.
+#[derive(Clone)]
+pub struct Table<I,T=()> { names: Vec<Box<str>>, items: Vec<T>, index: HashMap<Box<str>,I> }
+impl<I:Id,T:std::fmt::Debug> std::fmt::Debug for Table<I,T>{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{
+  write!(f,"Table{{")?;
+  for (i,s) in self.names.iter().enumerate(){
+    if std::mem::size_of::<T>()==0 {write!(f,"{}:{},",i,s)?;} else {write!(f,"{}:{}={:?},",i,s,self.items[i])?;}
+  }
+  write!(f,"}}")
+}}
+impl<I:Id,T:std::fmt::Debug> std::fmt::Display for Table<I,T>{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"{self:?}")}}
+impl<I:Id,T> Default for Table<I,T> { fn default() -> Self { Table { names:Vec::new(), items:Vec::new(), index:HashMap::new() } } }
+impl<I:Id,T> Table<I,T> {
+  pub fn new() -> Self { Self::default() }
+  pub fn len(&self) -> usize { self.names.len() }
+  pub fn is_empty(&self) -> bool { self.names.is_empty() }
+
+  // Loading
+  pub fn add(&mut self, name:&str, item:T) -> I {
+    assert!(!name.is_empty(), "registry: a {} with no name", I::SORT);
+    assert!(!self.index.contains_key(name), "registry: {} `{}` is defined twice", I::SORT, name);
+    let id = I::from_index(self.names.len());
+    self.names.push(name.into());
+    self.items.push(item);
+    self.index.insert(name.into(), id);
+    id
+  }
+
+  // Using
+  pub fn find(&self, name:&str) -> Option<I> { self.index.get(name).copied() }
+  pub fn id(&self, name:&str) -> I {
+    self.find(name).unwrap_or_else(||match self.nearest(name) {
+      Some(n) => panic!("no {} `{}`; the nearest is `{}`", I::SORT, name, n),
+      None => panic!("no {} `{}`", I::SORT, name),
+    })
+  }
+  pub fn nearest(&self, name:&str) -> Option<&str> { self.names.iter().min_by_key(|n|util::edit_distance(name,n)).map(|n|&**n) }
+  pub fn name(&self, id:I) -> &str { &self.names[id.index()] }
+  pub fn get(&self, id:I) -> Option<&T> { self.items.get(id.index()) }
+  pub fn ids(&self) -> impl Iterator<Item=I>+use<I,T> { (0..self.names.len()).map(I::from_index) }
+  pub fn iter(&self) -> impl Iterator<Item=(I,&T)> { self.items.iter().enumerate().map(|(i,x)|(I::from_index(i),x)) }
+}
+impl<I:Id,T:Default> Table<I,T> {
+  // Loading: the id of a bare word, add if new.
+  pub fn intern(&mut self, name:&str) -> I {
+    match self.find(name) { Some(id) => id, None => self.add(name, T::default()) }
+  }
+}
+impl<I:Id,T> std::ops::Index<I> for Table<I,T> { type Output=T; fn index(&self, id:I) -> &T { &self.items[id.index()] } }
+impl<I:Id,T> std::ops::IndexMut<I> for Table<I,T> { fn index_mut(&mut self, id:I) -> &mut T { &mut self.items[id.index()] } }
+
+////////////////////////////////////////
+#[derive(Clone,Default)]
 pub struct IdSet { words: Box<[u64]> }
+impl std::fmt::Debug for IdSet{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"{self}")}}
+impl std::fmt::Display for IdSet{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{
+  write!(f,"IdSet{{")?; for i in (0..(self.words.len()*64)){if self.has(i as u16){write!(f,"{},",i)?;}} write!(f,"}}")
+}}
 impl IdSet {
   pub fn new(n:u16) -> Self {
     let words = vec![0;(n as usize).div_ceil(64)].into_boxed_slice();
@@ -52,205 +152,242 @@ pub type Props = BTreeMap<Tag, PropValue>;
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub enum PropValue { Num(f32), Text(Tag), Bool(bool) }
 
-////////////////////////////////////////
-#[derive(Clone,Debug,Default)]
-pub struct NameList { names: Vec<Box<str>>, index: HashMap<Box<str>, u32> }
-impl NameList {
+////////////////////////////////////////////////////////////////////////////////
+// A trait is a yes-or-no property of a terrain or a fixture.
+pub trait TraitList: Copy+Eq+std::fmt::Debug+'static {
+  const COUNT: usize;
+  const ALL: &'static [Self];
+  const KIND: &'static str;                // "terrain", "fixture": for a message
+  fn name(self) -> &'static str;           // "blocks_move", as content writes it
+  fn from_name(s:&str) -> Option<Self>;    // for the loader
+  fn bit(self) -> u32;                     // 1 << its place in the enum
+}
+macro_rules! traits { ($name:ident $kind:literal { $($var:ident => $s:literal,)* }) => {
+  #[repr(u8)]
+  #[derive(Clone,Copy,PartialEq,Eq,Hash,Debug)]
+  pub enum $name { $($var,)* }
+  impl TraitList for $name {
+    const COUNT: usize = Self::ALL.len();
+    const ALL: &'static [Self] = &[$($name::$var,)*];
+    const KIND: &'static str = $kind;
+    fn name(self) -> &'static str { match self { $($name::$var => $s,)* } }
+    fn from_name(s:&str) -> Option<Self> { match s { $($s => Some($name::$var),)* _ => None } }
+    fn bit(self) -> u32 { 1 << self as u32 }
+  }
+}; }
+traits! { TerrainTrait "terrain" {
+  Artificial => "artificial", Deep => "deep", Diggable => "diggable", Floor => "floor", Hazard => "hazard",
+  LightSource => "light_source", Liquid => "liquid", Natural => "natural", Opaque => "opaque",
+  Passable => "passable", Permanent => "permanent", Solid => "solid", Vegetation => "vegetation",
+  Wall => "wall",
+}}
+traits! { FixtureTrait "fixture" {
+  BlocksMove => "blocks_move", Door => "door", Furniture => "furniture", Holy => "holy",
+  LightSource => "light_source", Locked => "locked", Opaque => "opaque", Secret => "secret",
+  Stairs => "stairs", Vegetation => "vegetation",
+}}
+
+// The terrain or fixture traits: closed bitset
+#[derive(Clone,Copy,PartialEq,Eq)]
+pub struct TraitSet<T>(u32, PhantomData<T>);
+impl<T> Default for TraitSet<T> { fn default() -> Self { TraitSet(0, PhantomData) } }
+impl<T:TraitList> std::fmt::Debug for TraitSet<T>{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"{self}")}}
+impl<T:TraitList> std::fmt::Display for TraitSet<T>{
+  fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result {
+    write!(f, "TraitSet{{")?; for t in self.iter() { write!(f,"{}|",t.name())?; } write!(f, "}}")
+  }
+}
+impl<T:TraitList> TraitSet<T> {
+  pub const EMPTY: Self = TraitSet(0, PhantomData);
+  pub fn of(traits: &[T]) -> Self { TraitSet(traits.iter().fold(0, |x,t|x|t.bit()), PhantomData) }
+  pub fn has(self, t: T) -> bool { self.0 & t.bit() != 0 }
+  pub fn with(self, t: T) -> Self { TraitSet(self.0 | t.bit(), PhantomData) }
+  pub fn has_all(self, other: Self) -> bool { (self.0&other.0)==other.0 }
+  pub fn has_any(self, other: Self) -> bool { (self.0&other.0)!=0 }
+  pub fn iter(self) -> impl Iterator<Item = T> { T::ALL.iter().copied().filter(move|&t|self.has(t)) }   // in the order of the enum
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Three things for a layer (`L` is the layer: `TerrainId` or `FixtureId`).
+//   Tile<L>   what content writes where a verb paints. It may name a slot of its layer. Only steps and legends hold one.
+//   Paint<L>  what is painted: ids and weights, no slot. A slot is bound to one, and the writer takes one.
+//   Binds<L>  the Paint of each slot of the layer. A Palette is the Binds of terrain and of fixtures side by side.
+// A slot is followed when a binding is made, never when a cell is painted.
+// So a Paint needs no palette to be used, bindings cannot be cyclic, and a cell draws at most once from rng.
+// The layer is in the type: a Tile<TerrainId> cannot hold a fixture, a fixture slot, or a list with either in it.
+
+#[derive(Clone,Debug)]
+pub enum Tile<L> {
+  Id(L),
+  Slot(SlotId<L>),
+  Weighted(Box<[(u32, Tile<L>)]>),   // [(3, t_rubble), (1, floor)], drawn for each cell
+}
+pub type TerrainTile = Tile<TerrainId>;
+pub type FixtureTile = Tile<FixtureId>;
+// An id or a slot of a layer is a tile of that layer, and of no other: `t_floor.into()`, `floor.into()`.
+macro_rules! tile_from { ($($layer:ty;)*) => {$(
+  impl From<$layer> for Tile<$layer> { fn from(x:$layer) -> Self { Tile::Id(x) } }
+  impl From<SlotId<$layer>> for Tile<$layer> { fn from(s:SlotId<$layer>) -> Self { Tile::Slot(s) } }
+)*}; }
+tile_from! { TerrainId; FixtureId; }
+impl<L:Id> Tile<L> {
+  pub fn weighted<T:Into<Tile<L>>>(xs:impl IntoIterator<Item=(u32,T)>) -> Tile<L> { Tile::Weighted(xs.into_iter().map(|(w,t)|(w,t.into())).collect()) }
+}
+
+// Ids of one layer with weights, in the order named.
+// Every weight is above 0, and the weights are in lowest terms.
+// Empty is a slot that nothing is bound to.
+#[derive(Clone,Eq,PartialEq)]
+pub struct Paint<L>(Box<[(u32,L)]>);
+impl<L> Default for Paint<L> { fn default() -> Self { Paint(Box::new([])) } }
+impl<L:std::fmt::Debug> std::fmt::Debug for Paint<L>{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{
+  write!(f,"Paint[")?; for (w,x) in self.0.iter(){write!(f,"{}*{:?},",w,x)?;} write!(f,"]")
+}}
+impl<L:Id> From<L> for Paint<L> { fn from(x:L) -> Self { Paint(Box::new([(1,x)])) } }
+impl<L:Id> Paint<L> {
+  pub fn is_empty(&self) -> bool { self.0.is_empty() }
+  pub fn entries(&self) -> &[(u32,L)] { &self.0 }
+  // The one thing it paints, if it is one. Painting with it then draws nothing.
+  pub fn single(&self) -> Option<L> { if let [(_,x)] = &*self.0 { Some(*x) } else { None } }
+  // What to write in one cell. One draw where there is a choice, and none otherwise.
+  pub fn pick(&self, rng:&mut Rng) -> L {
+    match &*self.0 {
+      [] => panic!("paint: nothing to paint with"),
+      [(_,x)] => *x,
+      xs => rng.weighted_pick(xs, |x|x.0).expect("paint: a weight above 0").1,
+    }
+  }
+  fn total(&self) -> u128 { self.0.iter().map(|x|x.0 as u128).sum() }
+}
+
+// What the slots of one layer are bound to.
+#[derive(Clone,Debug)]
+pub struct Binds<L> { binds: Vec<Paint<L>> }   // by SlotId<L>
+impl<L> Default for Binds<L> { fn default() -> Self { Binds { binds:Vec::new() } } }
+impl<L:Id> Binds<L> {
   pub fn new() -> Self { Self::default() }
-  pub fn get(&self, idx:u32) -> Option<&str> { self.names.get(idx as usize).map(|v|&**v) }
-  pub fn find(&self, s:&str) -> Option<u32> { self.index.get(s).copied() }
-  pub fn len(&self) -> usize { self.names.len() }
-  pub fn add_str(&mut self, s:&str) -> u32 {
-    if let Some(&idx) = self.index.get(s) {
-      idx
-    } else {
-      let idx = self.names.len() as u32;
-      self.names.push(s.into());
-      self.index.insert(s.into(), idx);
-      idx
-    }
-  }
-}
 
-#[derive(Clone,Debug,Default)]
-pub struct Names {
-  pub slots:        NameList,   // SlotId
-  pub flags:        NameList,   // FlagId; `locked` is entry 0
-  pub fields:       NameList,
-  pub masks:        NameList,
-  pub kinds:        NameList,
-  pub marker_kinds: NameList,
-  pub zones:        NameList,
-  pub board_keys:   NameList,
-  pub tags:         NameList,   // every tag and every text of a `props` in the pack
-}
+  // What a slot stands for, if it is bound. `binds[slot]` is the same and panics if it is not.
+  pub fn get(&self, s:SlotId<L>) -> Option<&Paint<L>> { self.binds.get(s.0 as usize).filter(|p|!p.is_empty()) }
 
-////////////////////////////////////////////////////////////////////////////////
-#[repr(u8)]
-#[derive(Clone,Copy,PartialEq,Eq,Hash,Debug)]
-pub enum Trait {
-  Artificial, BlocksMove, Deep, Diggable, Door, Floor, Furniture, Hazard, Holy, LightSource,
-  Liquid, Locked, Natural, Opaque, Passable, Permanent, Secret, Solid, Stairs, Vegetation,
-  Wall,
-}
-impl Trait {
-  pub const COUNT: usize = 21;
-  pub const ALL: [Trait; Trait::COUNT] = [
-    Trait::Artificial, Trait::BlocksMove, Trait::Deep, Trait::Diggable, Trait::Door,
-    Trait::Floor, Trait::Furniture, Trait::Hazard, Trait::Holy, Trait::LightSource,
-    Trait::Liquid, Trait::Locked, Trait::Natural, Trait::Opaque, Trait::Passable,
-    Trait::Permanent, Trait::Secret, Trait::Solid, Trait::Stairs, Trait::Vegetation,
-    Trait::Wall,
-  ];
-  pub const NAMES: [&'static str; Trait::COUNT] = [
-    "artificial", "blocks_move", "deep", "diggable", "door",
-    "floor", "furniture", "hazard", "holy", "light_source",
-    "liquid", "locked", "natural", "opaque", "passable",
-    "permanent", "secret", "solid", "stairs", "vegetation",
-    "wall",
-  ];
-  pub fn name(self) -> &'static str { Trait::NAMES[self as u8 as usize] }
-  pub fn from_name(s: &str) -> Option<Trait> { Trait::NAMES.iter().position(|&x|x==s).map(|i|Trait::ALL[i as usize]) }
-}
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
-pub struct TraitSet(u32);
-impl TraitSet {
-  pub const EMPTY: TraitSet = TraitSet(0);
-  pub fn of(traits: &[Trait]) -> TraitSet { let mut x=0; for &t in traits.iter() {x|=(1<<t as u32);} TraitSet(x) }
-  pub const fn has(self, t: Trait) -> bool { self.0 & (1 << t as u32) != 0 }
-  pub const fn with(self, t: Trait) -> TraitSet { TraitSet(self.0 | (1 << t as u32)) }
-  pub const fn has_all(self, other: TraitSet) -> bool { (self.0&other.0)==other.0 }
-  pub const fn has_any(self, other: TraitSet) -> bool { (self.0&other.0)!=0 }
-  pub fn iter(self) -> impl Iterator<Item = Trait> { (0..Trait::COUNT).filter(move|&x|self.0&(1<<x as u32)!=0).map(|x|Trait::ALL[x as usize]) }
-}
-
-////////////////////////////////////////////////////////////////////////////////
-#[derive(Clone,Debug)]
-pub enum Tile {
-  Fixture(FixtureId),
-  Slot(SlotId),
-  Terrain(TerrainId),
-  Weighted(Box<[(u32, Tile)]>),      // [(3, t_rubble), (1, floor)], drawn for each cell
-}
-
-#[derive(Clone,Copy,Eq,PartialEq,Debug,Hash)]
-pub enum Layer { Terrain, Fixture }
-
-#[derive(Clone,Debug)]
-pub struct PaletteDef {
-  pub name:  Box<str>,               // "pal_base"; a generator's own palette has none
-  pub binds: Vec<(SlotId, Tile)>,
-}
-
-// The palette in force. It is the step's, in `Scope`, and not the registry's.
-#[derive(Clone,Debug,Default)]
-pub struct Palette { binds: Vec<Option<Tile>> }   // by SlotId
-
-#[derive(Clone,Copy,Eq,PartialEq,Debug,Hash)]
-pub enum Painted { Terrain(TerrainId), Fixture(FixtureId) }
-
-impl Palette {
-  pub fn new() -> Palette { Palette { binds:Vec::default() } }
-  pub fn over(base: &PaletteDef, n_slots: usize) -> Palette {
-    let mut pal = Palette { binds: vec![None; n_slots] };
-    pal.lay(base);
-    pal
-  }
-  pub fn lay(&mut self, p: &PaletteDef) {              // a generator's `palette` field
-    for (s,t) in p.binds.iter() {
-      self.binds[s.0 as usize] = Some(t.clone());
-    }
-    assert!(!self.has_circle(), "palette {:?}: slots bound in a circle", p.name);
-  }
-  pub fn rebind(&mut self, s: SlotId, t: Tile) {       // `rebind`, in a copy for the block (L6.3)
-    self.binds[s.0 as usize] = Some(t);
-    assert!(!self.circle_from(s.0 as usize, &mut vec![0u8; self.binds.len()]), "rebind of {:?}: slots bound in a circle", s);
-  }
-  pub fn resolve(&self, t: &Tile, rng: &mut crate::rng::Rng) -> Painted {
-    let mut t = t;
-    for _ in 0..Palette::MAX_DEPTH {
-      t = match t {
-        Tile::Terrain(id) => return Painted::Terrain(*id),
-        Tile::Fixture(id) => return Painted::Fixture(*id),
-        Tile::Slot(s) => self.binds[s.0 as usize].as_ref().unwrap_or_else(||panic!("resolve: {:?} is not bound", s)),
-        Tile::Weighted(xs) => &rng.weighted_pick(xs, |x|x.0).expect("resolve: weighted list with no weight").1,
-      };
-    }
-    panic!("resolve: slots bound in a circle");
-  }
-
-  const MAX_DEPTH: usize = 64;
-  fn has_circle(&self) -> bool {
-    let mut state = vec![0u8; self.binds.len()];
-    (0..self.binds.len()).any(|i|self.circle_from(i, &mut state))
-  }
-  // state: 0 new, 1 on the path, 2 done
-  fn circle_from(&self, i: usize, state: &mut [u8]) -> bool {
-    match state[i] {
-      1 => return true,
-      2 => return false,
-      _ => {}
-    }
-    state[i] = 1;
-    let found = self.binds[i].as_ref().is_some_and(|t|self.circle_in(t, state));
-    state[i] = 2;
-    found
-  }
-  fn circle_in(&self, t: &Tile, state: &mut [u8]) -> bool {
+  // Turns a tile as written into what it paints, under these bindings.
+  // Called once for a step's argument or a legend's cell, not for each cell.
+  // A slot gives its binding as it stands now. A weighted list is flattened: a member that is
+  // itself a choice shares out the member's weight, so [(3, t_rubble), (1, floor)] with `floor`
+  // bound to [(1, a), (1, b)] is [(6, t_rubble), (1, a), (1, b)].
+  pub fn paint(&self, t:&Tile<L>) -> Paint<L> {
     match t {
-      Tile::Terrain(_) | Tile::Fixture(_) => false,
-      Tile::Slot(s) => self.circle_from(s.0 as usize, state),
-      Tile::Weighted(xs) => xs.iter().any(|(_,x)|self.circle_in(x, state)),
+      Tile::Id(id) => Paint::from(*id),
+      Tile::Slot(s) => self[*s].clone(),
+      Tile::Weighted(xs) => {
+        let parts:Vec<(u128,Paint<L>)> = xs.iter().filter(|x|x.0>0).map(|(w,t)|(*w as u128, self.paint(t))).collect();
+        assert!(!parts.is_empty(), "paint: a weighted list with no weight");
+        let common = parts.iter().fold(1, |l,(_,p)|l/util::gcd(l,p.total())*p.total());   // lcm of the totals
+        let mut out:Vec<(u128,L)> = Vec::new();
+        for (w,p) in parts.iter() {
+          let share = w * (common/p.total());
+          for &(v,x) in p.0.iter() {
+            let n = share * v as u128;
+            match out.iter_mut().find(|e|e.1==x) { Some(e) => { e.0 += n; } None => { out.push((n,x)); } }
+          }
+        }
+        let g = out.iter().fold(0, |g,e|util::gcd(g,e.0));
+        Paint(out.into_iter().map(|(n,x)|(u32::try_from(n/g).expect("paint: weights too large"), x)).collect())
+      }
     }
+  }
+
+  // Binds one slot: one argument of `rebind`, the value of a `terrain` or a `fixture` parameter at a call.
+  // A slot the tile names is read as it stands now, the slot itself included,
+  // so `rebind(floor: [(3, floor), (1, t_rubble)])` is the old floor with rubble in it.
+  pub fn bind(&mut self, s:SlotId<L>, t:&Tile<L>) {
+    let p = self.paint(t);
+    self.set(s, p);
+  }
+  // Lays written bindings over these: the slots of this layer in a generator's `palette` field, or in a `rebind` of several slots.
+  // Every tile is read under the bindings as they were before any of them was bound,
+  // so the order they are written in does not matter.
+  pub fn lay(&mut self, binds:&[(SlotId<L>,Tile<L>)]) {
+    let paints:Vec<Paint<L>> = binds.iter().map(|(_,t)|self.paint(t)).collect();
+    for ((s,_),p) in binds.iter().zip(paints) { self.set(*s, p); }
+  }
+  fn set(&mut self, s:SlotId<L>, p:Paint<L>) {
+    if self.binds.len() <= s.0 as usize { self.binds.resize(s.0 as usize+1, Paint::default()); }
+    self.binds[s.0 as usize] = p;
+  }
+}
+impl<L:Id> std::ops::Index<SlotId<L>> for Binds<L> {
+  type Output = Paint<L>;
+  fn index(&self, s:SlotId<L>) -> &Paint<L> { self.get(s).unwrap_or_else(||panic!("palette: {} slot {} is not bound", L::SORT, s.0)) }
+}
+
+// The palette in force. It is the step's, in `Scope`: the registry holds only `pal_base`.
+// A block that rebinds works on a clone, and drops it when the block ends.
+#[derive(Clone,Debug,Default)]
+pub struct Palette {
+  pub terrain: Binds<TerrainId>,
+  pub fixture: Binds<FixtureId>,
+}
+// A palette as content writes it: a generator's `palette` field, or one `rebind`.
+// The loader puts each line in the list for its slot's kind.
+#[derive(Clone,Debug,Default)]
+pub struct PaletteDef {
+  pub terrain: Vec<(TerrainSlot,TerrainTile)>,
+  pub fixture: Vec<(FixtureSlot,FixtureTile)>,
+}
+impl Palette {
+  pub fn new() -> Palette { Palette::default() }
+  pub fn lay(&mut self, def:&PaletteDef) {
+    self.terrain.lay(&def.terrain);
+    self.fixture.lay(&def.fixture);
   }
 }
 
+////////////////////////////////////////
 #[derive(Clone,Debug)]
 pub struct LegendCell {
-  pub ch:        char,               // kept for messages and for `rewrite`
-  pub terrain:   Option<Tile>,       // slots stay slots until the copy is stamped
-  pub fixture:   Option<Tile>,
+  pub ch:        char,                  // kept for messages and for `rewrite`
+  pub terrain:   Option<TerrainTile>,   // slots stay slots until the copy is stamped
+  pub fixture:   Option<FixtureTile>,
   pub marker:    Option<(MarkerKind, Vec<Tag>)>,
   pub connector: bool,
 }
 #[derive(Clone,Debug)]
-pub enum Rewrite {                     // L12.2; each names legend entries by index
+pub enum Rewrite {                     // each names legend entries by index
   Exactly { from: u8, n: u32, to: u8, rest: u8 },
   Shuffle(Box<[u8]>),
   Swap    { from: u8, to: Box<[(u32, u8)]> },
 }
 
-
 ////////////////////////////////////////
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct SlotId(u16); // wall, floor, stairs_up; a `tile` parameter is one too
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct PaletteId(u16);
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Ord,PartialOrd,Debug,Default)]#[repr(transparent)]pub struct PrefabId(u16);
-
-#[derive(Clone,Copy,Eq,PartialEq,Hash,Debug)]
-pub enum DefRef { Terrain(TerrainId), Fixture(FixtureId), Palette(PaletteId), Prefab(PrefabId) }
-
-#[derive(Clone,Copy,Eq,PartialEq,Debug)]
-pub struct Glyph { pub ch: char, pub color: [u8; 3] }   // for previews only (L4.1)
-
-#[derive(Clone,Debug)]
-pub struct TerrainDef {
-  pub name:   Box<str>,     // "t_granite"
-  pub glyph:  Glyph,
-  pub traits: TraitSet,
-  pub props:  Props,        // material, hardness: kept for the game, not read here
+#[derive(Clone,Copy,Eq,PartialEq)]
+pub struct Glyph { pub ch: char, pub color:(u8,u8,u8) } // for previews only
+impl std::fmt::Debug for Glyph{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"{self}")}}
+impl std::fmt::Display for Glyph{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"Glyph{{'{}':{:02x}.{:02x}.{:02x}}}",self.ch,self.color.0,self.color.1,self.color.2)}}
+impl Glyph {
+  pub const fn new(ch:char, rgb:u32) -> Glyph { Glyph { ch, color:((rgb>>16) as u8, (rgb>>8) as u8, rgb as u8) } }   // ('#', 0x969696)
 }
 
-#[derive(Clone,Debug)]
-pub struct FixtureDef {
-  pub name:   Box<str>,     // "fx_door_secret"
+#[derive(Clone)]
+pub struct TerrainDef {
   pub glyph:  Glyph,
-  pub traits: TraitSet,
+  pub traits: TraitSet<TerrainTrait>,
+  pub props:  Props, // material, hardness: kept for the game, not read here
+}
+impl std::fmt::Debug for TerrainDef{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"{self}")}}
+impl std::fmt::Display for TerrainDef{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"TerrainDef{{{},{},{:?}}}",self.glyph,self.traits,self.props)}}
+
+#[derive(Clone)]
+pub struct FixtureDef {
+  pub glyph:  Glyph,
+  pub traits: TraitSet<FixtureTrait>,
   pub props:  Props,
 }
+impl std::fmt::Debug for FixtureDef{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"{self}")}}
+impl std::fmt::Display for FixtureDef{fn fmt(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{write!(f,"FixtureDef{{{},{},{:?}}}",self.glyph,self.traits,self.props)}}
 
 #[derive(Clone,Debug)]
 pub struct PrefabDef {
-  pub name:   Box<str>,
   pub doc:    Option<Box<str>>,
   pub w: u16,
   pub h: u16,
@@ -268,144 +405,110 @@ pub struct PrefabDef {
 
 #[derive(Clone,Debug)]
 pub struct Registry {
-  // Definitions, each list in the order of loading. The id is the index.
-  terrains: Vec<TerrainDef>,         // by TerrainId
-  fixtures: Vec<FixtureDef>,         // by FixtureId; index 0 is a dummy that no id names
-  palettes: Vec<PaletteDef>,
-  prefabs:  Vec<PrefabDef>,
-  base_palette: PaletteId,           // pal_base, which lies under every generator (L4.2)
-  // From an entry's id as text to its index. For lookup only, never walked.
-  by_name: HashMap<Box<str>, DefRef>,
-  // The closed lists of bare words (L4.3), and the interned tags.
-  names: Names,
-  // Derived when loading ends.
-  terrains_with:  [IdSet; Trait::COUNT],   // one bit a terrain
-  fixtures_with:  [IdSet; Trait::COUNT],   // one bit a fixture
+  // Definitions, each table in the order of loading. The id is the index.
+  pub terrains: Table<TerrainId,TerrainDef>,
+  pub fixtures: Table<FixtureId,FixtureDef>,
+  pub prefabs:  Table<PrefabId,PrefabDef>,
+  // The closed lists of bare words, and the interned tags.
+  pub terrain_slots: Table<TerrainSlot>, // `base` is entry 0
+  pub fixture_slots: Table<FixtureSlot>,
+  pub flags:        Table<FlagId>,       // `f_locked` is entry 0
+  pub fields:       Table<FieldId>,
+  pub masks:        Table<MaskId>,
+  pub kinds:        Table<KindId>,
+  pub marker_kinds: Table<MarkerKind>,
+  pub zones:        Table<ZoneName>,
+  pub board_keys:   Table<BoardKey>,
+  pub tags:         Table<Tag>,          // every tag and every text of a `props` in the pack
+  // pal_base, which lies under every generator
+  base: Palette,
+  ////////////////////
+  // Derived when loading ends:
+  terrains_with:  [IdSet; TerrainTrait::COUNT], // one bit per terrain
+  fixtures_with:  [IdSet; FixtureTrait::COUNT], // one bit per fixture
   prefabs_tagged: BTreeMap<Tag, Vec<PrefabId>>,
 }
 
 impl Registry {
   ////////////////////////////////////////
-  // Loading the registry
+  // Loading the registry. Bare words are added through their table: `reg.flags.intern("f_room")`.
   pub fn new() -> Self {
-    let mut names = Names::default();
-    names.flags.add_str("locked");   // FlagId::LOCKED
-    Registry {
-      terrains: Vec::default(),
-      fixtures: vec![FixtureDef {name:"".into(), glyph:Glyph{ch:' ',color:[0,0,0]}, traits:TraitSet::EMPTY, props:Props::default()}],
-      palettes: Vec::default(),
-      prefabs:  Vec::default(),
-      base_palette: PaletteId(0),
-      by_name: HashMap::default(),
-      names,
-      terrains_with: [
-        IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(),
-        IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(),
-        IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(),
-        IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(),
-        IdSet::default(),
-      ],
-      fixtures_with: [
-        IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(),
-        IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(),
-        IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(),
-        IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(), IdSet::default(),
-        IdSet::default(),
-      ],
+    let mut reg = Registry {
+      terrains: Table::new(), fixtures: Table::new(), prefabs: Table::new(),
+      terrain_slots: Table::new(), fixture_slots: Table::new(),
+      flags: Table::new(), fields: Table::new(), masks: Table::new(), kinds: Table::new(),
+      marker_kinds: Table::new(), zones: Table::new(), board_keys: Table::new(), tags: Table::new(),
+      base: Palette::new(),
+      terrains_with: std::array::from_fn(|_|IdSet::default()),
+      fixtures_with: std::array::from_fn(|_|IdSet::default()),
       prefabs_tagged: BTreeMap::default(),
-    }
+    };
+    assert!(reg.terrain_slots.intern(Registry::BASE_SLOT) == TerrainSlot::BASE);
+    assert!(reg.flags.intern(Registry::LOCKED_FLAG) == FlagId::LOCKED);
+    reg
   }
-  fn add_name(&mut self, name:&str, r:DefRef) {
-    assert!(!name.is_empty(), "registry: an entry with no name");
-    let old = self.by_name.insert(name.into(), r);
-    assert!(old.is_none(), "registry: {:?} is defined twice", name);
-  }
-  pub fn add_terrain(&mut self, t:TerrainDef) -> TerrainId {
-    let id = TerrainId(self.terrains.len() as u16);
-    self.add_name(&t.name, DefRef::Terrain(id));
-    self.terrains.push(t);
-    id
-  }
-  pub fn add_fixture(&mut self, f:FixtureDef) -> FixtureId {   // never FixtureId(0), the dummy
-    let id = FixtureId(self.fixtures.len() as u16);
-    self.add_name(&f.name, DefRef::Fixture(id));
-    self.fixtures.push(f);
-    id
-  }
-  pub fn add_palette(&mut self, p:PaletteDef) -> PaletteId {   // "pal_base" becomes the base palette
-    let id = PaletteId(self.palettes.len() as u16);
-    self.add_name(&p.name, DefRef::Palette(id));
-    if &*p.name == Registry::BASE_PALETTE { self.base_palette = id; }
-    self.palettes.push(p);
-    id
-  }
-  pub fn add_prefab(&mut self, p:PrefabDef) -> PrefabId {
-    let id = PrefabId(self.prefabs.len() as u16);
-    self.add_name(&p.name, DefRef::Prefab(id));
-    self.prefabs.push(p);
-    id
-  }
-  // The bare words and the tags: each gives the id of the word, adding it if it is new.
-  pub fn slot(&mut self, s:&str) -> SlotId { SlotId(self.names.slots.add_str(s) as u16) }
-  pub fn flag(&mut self, s:&str) -> FlagId { FlagId(self.names.flags.add_str(s) as u16) }
-  pub fn field(&mut self, s:&str) -> FieldId { FieldId(self.names.fields.add_str(s) as u16) }
-  pub fn mask(&mut self, s:&str) -> MaskId { MaskId(self.names.masks.add_str(s) as u16) }
-  pub fn kind(&mut self, s:&str) -> KindId { KindId(self.names.kinds.add_str(s) as u16) }
-  pub fn marker_kind(&mut self, s:&str) -> MarkerKind { MarkerKind(self.names.marker_kinds.add_str(s) as u16) }
-  pub fn zone(&mut self, s:&str) -> ZoneName { ZoneName(self.names.zones.add_str(s) as u16) }
-  pub fn board_key(&mut self, s:&str) -> BoardKey { BoardKey(self.names.board_keys.add_str(s) as u16) }
-  pub fn tag(&mut self, s:&str) -> Tag { Tag(self.names.tags.add_str(s)) }
+  pub const BASE_SLOT: &'static str = "base";
+  pub const LOCKED_FLAG: &'static str = "f_locked";
 
-  pub const BASE_PALETTE: &'static str = "pal_base";
+  pub fn add_terrain(&mut self, name:&str, ch:char, rgb:u32, traits:&[TerrainTrait]) -> TerrainId {
+    self.terrains.add(name, TerrainDef { glyph:Glyph::new(ch,rgb), traits:TraitSet::of(traits), props:Props::default() })
+  }
+  pub fn add_fixture(&mut self, name:&str, ch:char, rgb:u32, traits:&[FixtureTrait]) -> FixtureId {
+    self.fixtures.add(name, FixtureDef { glyph:Glyph::new(ch,rgb), traits:TraitSet::of(traits), props:Props::default() })
+  }
+  // One line of `pal_base`: the slot is added to the table of its kind if it is new.
+  // A slot the tile names must be bound already.
+  pub fn bind_base_terrain(&mut self, slot:&str, t:impl Into<TerrainTile>) -> TerrainSlot {
+    assert!(self.fixture_slots.find(slot).is_none(), "registry: `{}` is a fixture slot, and cannot be bound to terrain", slot);
+    let s = self.terrain_slots.intern(slot);
+    self.base.terrain.bind(s, &t.into());
+    s
+  }
+  pub fn bind_base_fixture(&mut self, slot:&str, t:impl Into<FixtureTile>) -> FixtureSlot {
+    assert!(self.terrain_slots.find(slot).is_none(), "registry: `{}` is a terrain slot, and cannot be bound to a fixture", slot);
+    let s = self.fixture_slots.intern(slot);
+    self.base.fixture.bind(s, &t.into());
+    s
+  }
+
   pub fn loading_done(&mut self) {
-    assert!(matches!(self.lookup(Registry::BASE_PALETTE), Some(DefRef::Palette(id)) if id==self.base_palette), "registry: no {}", Registry::BASE_PALETTE);
-    let _ = Palette::over(self.base_palette(), self.n_slots());   // panics on a circle
-    let n = self.terrains.len();
-    for t in 0..Trait::COUNT {
-      self.terrains_with[t] = IdSet::new(n as u16);
-      for i in 0..n {
-        if self.terrains[i].traits.has(Trait::ALL[t]) {
-          self.terrains_with[t].set(i as u16, true);
-        }
+    assert!(self.base.terrain.get(TerrainSlot::BASE).and_then(|p|p.single()).is_some(),
+      "registry: pal_base must bind `{}` to one terrain", Registry::BASE_SLOT);
+    for (i,&tr) in TerrainTrait::ALL.iter().enumerate() {
+      self.terrains_with[i] = IdSet::new(self.terrains.len() as u16);
+      for (id,def) in self.terrains.iter() {
+        if def.traits.has(tr) { self.terrains_with[i].set(id.0, true); }
       }
     }
-    let n = self.fixtures.len();
-    for t in 0..Trait::COUNT {
-      self.fixtures_with[t] = IdSet::new(n as u16);
-      for i in 0..n {
-        if self.fixtures[i].traits.has(Trait::ALL[t]) {
-          self.fixtures_with[t].set(i as u16, true);
-        }
+    for (i,&tr) in FixtureTrait::ALL.iter().enumerate() {
+      self.fixtures_with[i] = IdSet::new(self.fixtures.len() as u16);
+      for (id,def) in self.fixtures.iter() {
+        if def.traits.has(tr) { self.fixtures_with[i].set(id.0, true); }
       }
     }
     self.prefabs_tagged.clear();
-    for (i,p) in self.prefabs.iter().enumerate() {
+    for (id,p) in self.prefabs.iter() {
       for &tag in p.tags.iter() {
         let v = self.prefabs_tagged.entry(tag).or_default();
-        if !v.contains(&PrefabId(i as u16)) { v.push(PrefabId(i as u16)); }
+        if !v.contains(&id) { v.push(id); }
       }
     }
   }
 
   ////////////////////////////////////////
-  // Using the registry
-  pub fn terrain(&self, id: TerrainId) -> &TerrainDef { &self.terrains[id.0 as usize] }
-  pub fn fixture(&self, id: FixtureId) -> &FixtureDef { &self.fixtures[id.0 as usize] }
-  pub fn palette(&self, id: PaletteId) -> &PaletteDef { &self.palettes[id.0 as usize] }
-  pub fn prefab(&self, id: PrefabId) -> &PrefabDef { &self.prefabs[id.0 as usize] }
-  pub fn base_palette(&self) -> &PaletteDef { &self.palette(self.base_palette) }
-  pub fn n_slots(&self) -> usize { self.names.slots.len() }
-  pub fn n_flags(&self) -> usize { self.names.flags.len() }
+  // Using the registry. Names and definitions are read from the tables: `reg.terrains[id]`.
+  pub fn base_palette(&self) -> &Palette { &self.base }   // clone it to start the palette of a build
+  pub fn base_terrain(&self) -> TerrainId {               // what a new map is made of
+    self.base.terrain[TerrainSlot::BASE].single().unwrap_or_else(||panic!("registry: `{}` is not one terrain", Registry::BASE_SLOT))
+  }
 
-  pub fn terrain_has(&self, id: TerrainId, tr: Trait) -> bool {self.terrains[id.0 as usize].traits.has(tr)}
-  pub fn fixture_has(&self, id: FixtureId, tr: Trait) -> bool {self.fixtures[id.0 as usize].traits.has(tr)}
-  pub fn terrains_with(&self, tr: Trait) -> &IdSet {&self.terrains_with[tr as u8 as usize]}
-  pub fn fixtures_with(&self, tr: Trait) -> &IdSet {&self.fixtures_with[tr as u8 as usize]}
+  pub fn terrain_has(&self, id: TerrainId, tr: TerrainTrait) -> bool {self.terrains[id].traits.has(tr)}
+  pub fn fixture_has(&self, id: FixtureId, tr: FixtureTrait) -> bool {self.fixtures[id].traits.has(tr)}
+  pub fn terrains_with(&self, tr: TerrainTrait) -> &IdSet {&self.terrains_with[tr as u8 as usize]}
+  pub fn fixtures_with(&self, tr: FixtureTrait) -> &IdSet {&self.fixtures_with[tr as u8 as usize]}
 
   pub fn prefabs_tagged(&self, tag: Tag) -> &[PrefabId] {self.prefabs_tagged.get(&tag).map_or(&[], |v|&v[..])}
-
-  pub fn lookup(&self, name: &str) -> Option<DefRef> {self.by_name.get(name).copied()} // for the tools and the game's request
-  pub fn names(&self) -> &Names {&self.names} // an id back to its word, for messages
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+

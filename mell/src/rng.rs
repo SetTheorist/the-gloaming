@@ -1,4 +1,6 @@
 
+use crate::fixed::*;
+
 ////////////////////////////////////////////////////////////////////////////////
 
 // The SplitMix64 output function (Stafford's "Mix13"): a bijection on `u64` that spreads every input bit over every output bit.
@@ -143,13 +145,13 @@ impl Rng {
 const SCALE: i64 = 6_000_000;
 impl Rng {
   // uniform in [0,1)
-  //pub fn uniform(&mut self) -> fix { fix::from_raw(self.uniform_raw()) }
+  pub fn uniform(&mut self) -> fix { fix::from_raw(self.uniform_raw()) }
   pub fn uniform_raw(&mut self) -> i64 { self.below_u32(SCALE as u32) as i64 }
   //uniform in [lo,hi)
-  //pub fn range(&mut self, lo:fix, hi:fix) -> fix { fix::from_raw(self.range_raw(lo.raw(), hi.raw())) }
+  pub fn range(&mut self, lo:fix, hi:fix) -> fix { fix::from_raw(self.range_raw(lo.raw(), hi.raw())) }
   pub fn range_raw(&mut self, lo:i64, hi:i64) -> i64 { lo.wrapping_add(self.below_u64(hi.wrapping_sub(lo) as u64) as i64) }
   // probability p
-  //pub fn prob(&mut self, p:fix) -> bool { self.uniform()<p }
+  pub fn prob(&mut self, p:fix) -> bool { self.uniform()<p }
   pub fn prob_raw(&mut self, p:i64) -> bool { self.uniform_raw()<p }
 }
 
@@ -247,25 +249,25 @@ const M_LEVELS: u32 = 128;
 
 impl Rng {
   // An approximate standard normal value: mean 0, standard deviation 1, and never beyond +/-NORMAL_MAX_RAW/SCALE.
-  //pub fn normal(&mut self) -> fix {
-  //  fix::from_raw(normal_raw_from_bits(self.next_u64()))
-  //}
+  pub fn normal(&mut self) -> fix {
+    fix::from_raw(normal_raw_from_bits(self.next_u64()))
+  }
   // An approximate standard normal value in raw units: mean 0, standard deviation SCALE, and never beyond +/-NORMAL_MAX_RAW.
   pub fn normal_raw(&mut self) -> i64 {
     normal_raw_from_bits(self.next_u64())
   }
   // An approximate normal with mean m, standard deviation sd
-  //pub fn normal_ms(&mut self, m:fix, sd:fix) -> fix {
-  //  self.normal()*sd + m
-  //}
+  pub fn normal_ms(&mut self, m:fix, sd:fix) -> fix {
+    self.normal()*sd + m
+  }
   // Angband's M<max>:
   // integer in 0..=max roughly normal
   // with mean of max*level/128 and stddev max/4
-  //pub fn angband_m(&mut self, max:u32, level:u32) -> i32 {
-  //  let m = fix::from(max as i32)*level.min(M_LEVELS) as i32/M_LEVELS as i32;
-  //  let sd = fix::from(max as i32)/4;
-  //  self.normal_ms(m,sd).round().clamp(fix::ZERO,fix::from(max as i32)).to_i32()
-  //}
+  pub fn angband_m(&mut self, max:u32, level:u32) -> i32 {
+    let m = fix::from(max as i32)*level.min(M_LEVELS) as i32/M_LEVELS as i32;
+    let sd = fix::from(max as i32)/4;
+    self.normal_ms(m,sd).round().clamp(fix::ZERO,fix::from(max as i32)).to_i32()
+  }
 }
 
 ////////////////////////////////////////////////////////////////////////////////

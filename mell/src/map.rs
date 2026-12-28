@@ -4,6 +4,7 @@ use std::collections::{BTreeMap};
 use crate::bitgrid::BitGrid;
 use crate::point::P;
 use crate::rect::R;
+use crate::rng::Rng;
 
 use crate::registry::*;
 
@@ -11,9 +12,9 @@ use crate::registry::*;
 
 #[derive(Debug)]
 pub struct StructureEdit<'w> {
-    structures: &'w mut Vec<Structure>,   // the whole list: a link is written at both ends
+    structures: &'w mut Vec<Structure>, // the whole list: a link is written at both ends
     id: StructId,
-    size:P,// the map's size, to test a door's cell
+    size:P, // the map's size, to test a door's cell
 }
 
 impl StructureEdit<'_> {
@@ -87,9 +88,11 @@ pub struct Marker {
   pub kind:   MarkerKind,
   pub pos:    P,
   pub tags:   Vec<Tag>,  // "leader", the gate's side
-  pub props:  Props, // table, group, cost (L11.8)
+  pub props:  Props, // table, group, cost
   pub within: Option<StructId>, // the structure it stands in
 }
+
+////////////////////////////////////////////////////////////////////////////////
 
 #[derive(Clone,Debug)]
 pub struct Map {
@@ -112,13 +115,14 @@ pub struct Map {
   board: BTreeMap<BoardKey, f32>,
 }
 impl Map {
-  pub fn new(size:P, n_flags:usize) -> Self {
+  // A new map: every cell the terrain of the slot `base`, and one empty grid for each flag.
+  pub fn new(size:P, reg:&Registry) -> Self {
     let n = size.x as usize * size.y as usize;
     Map {
       size:size,
-      terrain: vec![TerrainId::default();n],
+      terrain: vec![reg.base_terrain();n],
       fixture: vec![None;n],
-      flags: vec![BitGrid::new(size); n_flags.max(1)],
+      flags: vec![BitGrid::new(size); reg.flags.len()],
       fields: vec![],
       masks: vec![],
       zones: vec![],
@@ -141,24 +145,24 @@ impl Map {
   pub fn fixture(&self, p:P) -> Option<FixtureId> {
     self.fixture[self.idx(p)]
   }
-  pub fn flag(&self, f:FlagId) -> &BitGrid { // borrows
+  pub fn flag(&self, f:FlagId) -> &BitGrid {
     &self.flags[f.0 as usize]
   }
-  pub fn terrain_trait_cells(&self, t:Trait, reg:&Registry) -> BitGrid{ // `passable`, `wall`
+  pub fn terrain_trait_cells(&self, t:TerrainTrait, reg:&Registry) -> BitGrid{ // `passable`, `wall`
     let with = reg.terrains_with(t);
     BitGrid::from_fn_idx(self.size, |i|{with.has(self.terrain[i].0)})
   }
-  pub fn fixture_trait_cells(&self, t:Trait, reg:&Registry) -> BitGrid { // `fixture(door)`
+  pub fn fixture_trait_cells(&self, t:FixtureTrait, reg:&Registry) -> BitGrid { // `fixture(door)`
     let with = reg.fixtures_with(t);
     BitGrid::from_fn_idx(self.size, |i|{self.fixture[i].is_some_and(|f|with.has(f.0))})
   }
-  pub fn field(&self, f:FieldId) -> Option<&[f32]> { // borrows
+  pub fn field(&self, f:FieldId) -> Option<&[f32]> {
     self.fields.get(f.0 as usize).and_then(|x|x.as_deref())
   }
-  pub fn structures_of(&self, k:KindId) -> impl Iterator<Item = (StructId, &Structure)> { // borrows
+  pub fn structures_of(&self, k:KindId) -> impl Iterator<Item = (StructId, &Structure)> {
     self.structures.iter().enumerate().filter_map(move|(i,x)|(x.kind==k).then_some((StructId(i as u32),x)))
   }
-  pub fn markers_of(&self, k:MarkerKind) -> impl Iterator<Item = &Marker> { // borrows
+  pub fn markers_of(&self, k:MarkerKind) -> impl Iterator<Item = &Marker> {
     self.markers.iter().filter(move|x|(x.kind==k))
   }
 }
@@ -234,7 +238,7 @@ impl FieldWriter<'_> {
     }
     n
   }
-  pub fn normalize(&mut self) -> u32 {
+  pub fn normalize_01(&mut self) -> u32 {
     if let Some((minv,maxv)) = self.range() {
       let d = maxv-minv;
       if d > 0.0 { self.set_each(|_,v|(v-minv)/d) } else { self.set_each(|_,_|0.5) }
@@ -242,7 +246,17 @@ impl FieldWriter<'_> {
       self.set_each(|_,_|0.5)
     }
   }
+  pub fn normalize_m1p1(&mut self) -> u32 {
+    if let Some((minv,maxv)) = self.range() {
+      let d = (maxv-minv)*0.5;
+      if d > 0.0 { self.set_each(|_,v|(v-minv)/d - 1.0) } else { self.set_each(|_,_|0.0) }
+    } else {
+      self.set_each(|_,_|0.0)
+    }
+  }
 }
+
+////////////////////////////////////////////////////////////////////////////////
 
 #[derive(Debug)]
 pub struct MapWriter<'a> {
@@ -252,6 +266,12 @@ pub struct MapWriter<'a> {
   written: BitGrid,      // cells whose terrain or fixture this run of the verb set
   refused: Refused,      // counts, for the trace
 }
+impl<'a> MapWriter<'a> {
+  pub fn new(map:&'a mut Map, bounds:&'a BitGrid, force:bool) -> Self {
+    let written = BitGrid::new(map.size);
+    MapWriter { map, bounds, force, written, refused:Refused::default() }
+  }
+}
 impl MapWriter<'_> {
   // Asking first. For a verb that must fit a thing whole before it writes any of it.
   pub fn can_write(&self, p: P) -> Write {
@@ -259,7 +279,7 @@ impl MapWriter<'_> {
       Write::OffMap
     } else if !self.bounds.get(p) {
       Write::Outside
-    } else if !self.force && self.map.flags[FlagId::LOCKED].get(p) {
+    } else if !self.force && self.map.flags[FlagId::LOCKED.index()].get(p) {
       Write::Locked
     } else {
       Write::Done
@@ -268,13 +288,13 @@ impl MapWriter<'_> {
   pub fn can_write_all(&self, cells: &BitGrid) -> bool {
     cells.iter_true().all(|p|self.can_write(p)==Write::Done)
   }
-  pub fn writable(&self) -> BitGrid { // bounds, less the locked cells unless `force:`
+  // bounds, less locked cells unless `force:`
+  pub fn writable(&self) -> BitGrid {
     let mut b = self.bounds.clone();
-    if !self.force { b.and_not_with(&self.map.flags[FlagId::LOCKED]); }
+    if !self.force { b.and_not_with(&self.map.flags[FlagId::LOCKED.index()]); }
     b
   }
 
-  // Terrain and fixtures. These are "the cells the step wrote"
   pub fn set_terrain(&mut self, p:P, t: TerrainId) -> Write {
     let cw = self.can_write(p);
     if cw.done() {
@@ -286,7 +306,7 @@ impl MapWriter<'_> {
     }
     cw
   }
-  pub fn set_fixture(&mut self, p:P, f: Option<FixtureId>) -> Write { // None clears
+  pub fn set_fixture(&mut self, p:P, f: Option<FixtureId>) -> Write {
     let cw = self.can_write(p);
     match cw {
       Write::OffMap => { self.refused.off_map+=1; }
@@ -300,13 +320,15 @@ impl MapWriter<'_> {
     }
     cw
   }
-  pub fn fill_terrain(&mut self, cells: &BitGrid, t: TerrainId) -> u32 { // how many were set
+  // Returns how many were set
+  pub fn fill_terrain(&mut self, cells: &BitGrid, t: TerrainId) -> u32 {
     let mut n = 0;
     for p in cells.iter_true() {
       if self.set_terrain(p,t)==Write::Done { n += 1; }
     }
     n
   }
+  // Returns how many were set
   pub fn fill_fixture(&mut self, cells: &BitGrid, f: Option<FixtureId>) -> u32 {
     let mut n = 0;
     for p in cells.iter_true() {
@@ -315,7 +337,31 @@ impl MapWriter<'_> {
     n
   }
 
-  // Flags. Held to the bounds, not to the locks
+  // Painting.  A Paint is a slot's binding, `pal.terrain[slot]`, or a tile turned into one, `pal.terrain.paint(&tile)`.
+  pub fn paint_terrain(&mut self, p:P, paint:&Paint<TerrainId>, rng:&mut Rng) -> Write { // one draw if the paint is a choice
+    self.set_terrain(p, paint.pick(rng))
+  }
+  pub fn paint_fixture(&mut self, p:P, paint:&Paint<FixtureId>, rng:&mut Rng) -> Write {
+    self.set_fixture(p, Some(paint.pick(rng)))
+  }
+  // Makes no rng if paint is a single thing, otherwise an rng choice is drawn for each cell of `cells`, by row and then by column, whether or not the cell can be written.
+  // Returns how many were set.
+  pub fn fill_terrain_with(&mut self, cells:&BitGrid, paint:&Paint<TerrainId>, rng:&mut Rng) -> u32 {
+    match paint.single() {
+      Some(t) => self.fill_terrain(cells, t),
+      None => cells.iter_true().filter(|&p|self.paint_terrain(p, paint, rng).done()).count() as u32,
+    }
+  }
+  // Makes no rng if paint is a single thing, otherwise an rng choice is drawn for each cell of `cells`, by row and then by column, whether or not the cell can be written.
+  // Returns how many were set.
+  pub fn fill_fixture_with(&mut self, cells:&BitGrid, paint:&Paint<FixtureId>, rng:&mut Rng) -> u32 {
+    match paint.single() {
+      Some(f) => self.fill_fixture(cells, Some(f)),
+      None => cells.iter_true().filter(|&p|self.paint_fixture(p, paint, rng).done()).count() as u32,
+    }
+  }
+
+  // Flags. Held to the bounds, ignores locks
   pub fn set_flag(&mut self, p:P, f: FlagId, on: bool) -> Write {
     let cw = self.can_write(p);
     let cw = if cw==Write::Locked {Write::Done} else {cw};
@@ -338,16 +384,17 @@ impl MapWriter<'_> {
       cells.iter_true().count() as u32
     }
   }
+
   // a prefab locking itself
   pub fn lock(&mut self, cells: &BitGrid) -> u32 {
     let mut cells = cells.clone();
     cells.and_with(self.bounds);
-    self.map.flags[FlagId::LOCKED].or_with(&cells);
+    self.map.flags[FlagId::LOCKED.index()].or_with(&cells);
     cells.iter_true().count() as u32
   }
 
-  // Fields. Held to the bounds.
-  pub fn field_mut(&mut self, f: FieldId) -> FieldWriter<'_> { // makes the field, zeroed, if new
+  // Fields. Constrained to bounds. Creates the field, zeroed, if new
+  pub fn field_mut(&mut self, f: FieldId) -> FieldWriter<'_> {
     self.map.fields.resize(self.map.fields.len().max(f.0 as usize+1), None);
     if self.map.fields[f.0 as usize].is_none() {
       self.map.fields[f.0 as usize] = Some(vec![0.0; (self.map.size.x as usize)*(self.map.size.y as usize)].into());
@@ -355,18 +402,16 @@ impl MapWriter<'_> {
     FieldWriter { data:self.map.fields[f.0 as usize].as_mut().unwrap(), bounds:&self.bounds, w:self.map.size.x as u16 }
   }
 
-  // Things. Their cells are clipped to the bounds.
-  fn clip(&self, cells: &mut BitGrid, rect: &mut R) -> bool { // false if nothing is left
+  // Cells clipped to the bounds, *rect set to bounding box
+  // Returns false if nothing is left
+  fn clip(&self, cells: &mut BitGrid, rect: &mut R) -> bool {
     let before = cells.clone();
     cells.and_with(self.bounds);
     let mut it = cells.iter_true();
     let Some(first) = it.next() else { return false };
     if *cells != before {
       let (mut bl, mut tr) = (first, first);
-      for p in it {
-        bl = P{x:bl.x.min(p.x), y:bl.y.min(p.y)};
-        tr = P{x:tr.x.max(p.x), y:tr.y.max(p.y)};
-      }
+      for p in it { bl = bl.pmin(p); tr = tr.pmax(p); }
       *rect = R{bl,tr};
     }
     true
@@ -400,8 +445,9 @@ impl MapWriter<'_> {
   }
 
   // Reading.
-  pub fn map(&self) -> &Map { self.map }  // anywhere, and with this step's writes in it
+  pub fn map(&self) -> &Map { self.map } // anywhere, has this step's writes
   pub fn written(&self) -> &BitGrid { &self.written }
 }
 
+////////////////////////////////////////////////////////////////////////////////
 

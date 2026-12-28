@@ -2,6 +2,7 @@
 
 use crate::point::P;
 use crate::rect::R;
+use crate::rng::Rng;
 
 #[derive(Clone,Eq,PartialEq)]
 pub struct BitGrid {
@@ -12,14 +13,17 @@ pub struct BitGrid {
 
 impl std::fmt::Debug for BitGrid {
   fn fmt(&self, f:&mut std::fmt::Formatter) -> std::fmt::Result {
-    write!(f, "BitGrid[{},\n", self.size)?;
+    //write!(f, "BitGrid[{},\n", self.size)?;
+    write!(f, "BitGrid[{},", self.size)?;
     for y in (0..self.size.y).rev() {
       for x in 0..self.size.x {
         write!(f, "{}", if self.get(P{x,y}){'1'}else{'0'})?;
       }
-      writeln!(f)?;
+      //writeln!(f)?;
+      write!(f,"/")?;
     }
-    writeln!(f,"]")?;
+    //writeln!(f,"]")?;
+    write!(f,"]")?;
     Ok(())
   }
 }
@@ -40,6 +44,22 @@ impl BitGrid {
     // inefficient
     for p in rect.iter() { b.set(p, true); }
     b
+  }
+  pub fn new_random(size:P, p1:f64, rng:&mut Rng) -> Self {
+    // TODO: clean this up
+    let p1 = (p1.clamp(0.0,1.0) * u32::MAX as f64) as u32;
+    BitGrid::from_fn_pt(size,|_|rng.next_u32()<=p1)
+  }
+  pub fn from_fn_pt(size:P, mut f:impl FnMut(P)->bool) -> Self {
+    // TODO: make this more efficient
+    let mut ret = BitGrid::new(size);
+    for y in 0..size.y {
+      for x in 0..size.x {
+        let b = f(P{x,y});
+        ret.set(P{x,y}, b);
+      }
+    }
+    ret
   }
   pub fn from_fn_idx(size:P, f:impl Fn(usize)->bool) -> Self {
     // TODO: make this more efficient
@@ -69,7 +89,7 @@ impl BitGrid {
   }
   ////////////////////
   pub fn clear(&mut self) {
-    self.bits.fill(0x0000_0000);
+    self.bits.fill(0x0000_0000_0000_0000);
   }
   pub fn fill(&mut self) {
     self.bits.fill(0xFFFF_FFFF_FFFF_FFFF);
@@ -85,6 +105,7 @@ impl BitGrid {
   #[must_use] pub fn and(&self, b:&BitGrid) -> BitGrid { let mut a = self.clone(); a.and_with(b); a }
   #[must_use] pub fn and_not(&self, b:&BitGrid) -> BitGrid { let mut a = self.clone(); a.and_not_with(b); a }
   #[must_use] pub fn xor(&self, b:&BitGrid) -> BitGrid { let mut a = self.clone(); a.xor_with(b); a }
+  #[must_use] pub fn inverted(&self) -> BitGrid { let mut a = self.clone(); a.invert(); a }
   //
   pub fn or_with(&mut self, b:&BitGrid) {
     assert!(self.size==b.size);
@@ -168,9 +189,68 @@ impl BitGrid {
     }
     vec.into_iter()
   }
+
+  // bounding box of set cells
+  pub fn bounds(&self) -> Option<R> {
+    let mut it = self.iter_true();
+    let first = it.next()?;
+    let (mut p0,mut p1) = (first,first);
+    for p in it { p0=p0.pmin(p); p1=p1.pmax(p); }
+    Some(R::new(p0,p1))
+  }
+
+  pub fn expand(&self, iters:u32, diag:bool) -> BitGrid {
+    let dirs: &[P] = if diag {&P::D8} else {&P::D4};
+    let mut curr = self.clone();
+    for _ in 0..iters {
+      let mut next = curr.clone();
+      for p in curr.iter_true() {
+        for &d in dirs {
+          next.set(p+d, true);
+        }
+      }
+    }
+    curr
+  }
+  pub fn shrink(&self, iters:u32, diag:bool) -> BitGrid {
+    let dirs: &[P] = if diag {&P::D8} else {&P::D4};
+    let mut curr = self.clone();
+    for _ in 0..iters {
+      let mut next = curr.clone();
+      for p in curr.iter_true() {
+        if dirs.iter().any(|&d|!curr.get(p+d)) {
+          next.set(p, false);
+        }
+      }
+    }
+    curr
+  }
 }
 
 impl std::ops::BitOrAssign<&BitGrid> for BitGrid { fn bitor_assign(&mut self, b:&BitGrid) { self.or_with(b); } }
 impl std::ops::BitAndAssign<&BitGrid> for BitGrid { fn bitand_assign(&mut self, b:&BitGrid) { self.and_with(b); } }
 impl std::ops::BitXorAssign<&BitGrid> for BitGrid { fn bitxor_assign(&mut self, b:&BitGrid) { self.xor_with(b); } }
+
+// All cells of `mask` connected to `start` (empty if `start` is not in the mask).
+impl BitGrid {
+  pub fn flood_fill(&self, start:P, diag:bool) -> BitGrid {
+    let mut out = BitGrid::new(self.size);
+    if !self.get(start) { return out; }
+    let dirs: &[P] = if diag {&P::D8} else {&P::D4};
+    //
+    let mut queue = std::collections::VecDeque::from([start]);
+    out.set(start, true);
+    while let Some(p) = queue.pop_front() {
+      for &d in dirs {
+        let q = p + d;
+        if self.get(q) && !out.get(q) {
+          out.set(q, true);
+          queue.push_back(q);
+        }
+      }
+    }
+    out
+  }
+}
+
 
